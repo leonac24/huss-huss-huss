@@ -3,13 +3,13 @@
 Roblox game built with Rojo. All code is Luau. You (Claude Code) write every script; the human playtests in Studio and reports errors from the Output window.
 
 ## The pitch
-Every step you take gives you +1 Huss (speed). The faster you go, the faster and louder you go "huss huss huss." Sprint down Huss Valley, outrun the things chasing you, reach new worlds, rebirth, go even faster. Dumb, loud, clippable.
+Every Huss coin you grab gives you Huss (speed). The faster you go, the faster and louder you go "huss huss huss." Sprint down Huss Valley, outrun the things chasing you, reach new worlds, rebirth, go even faster. Dumb, loud, clippable.
 
 Title for publishing: `[NEW] +1 Huss Every Step 🏃💨`
 
 ## Core loop
 1. Player spawns at the start of a long, straight dirt road (Huss Valley).
-2. While the player is moving, they gain **+1 Huss every step** (server-side tick, see Technical rules).
+2. Spinning gold **Huss coins** line the road. Each coin gives Huss (value scales with the section; mega coins sit in risky spots and are worth 10x). Coins respawn every lap. Dodge or clear obstacles (hurdles, hurdle runs, walls, sliding walls, movers, wrecking balls, spinners, blinking lasers, limbo bars, banana peels) to keep a combo that boosts coin value.
 3. Huss converts into actual WalkSpeed (with a soft cap, see below).
 4. Distance markers along the road. Reaching **gates** at the end of each section awards **Wins**.
 5. Wins buy upgrades (Huss multipliers, trails).
@@ -55,7 +55,7 @@ Developer products (repeatable):
 Prompt purchases at natural moments: after getting caught, near a locked world gate, on milestone popups. Never block core play.
 
 ## Technical rules (must follow)
-- **Server authoritative.** Huss is incremented ONLY on the server. Server checks the humanoid's `MoveDirection.Magnitude > 0` and actual position change before granting Huss. The client never sends "give me Huss."
+- **Server authoritative.** Huss is incremented ONLY on the server. The server checks every coin pickup (and every obstacle hit) from where the player crossed it. The client never sends "give me Huss."
 - **Rate limit** gains per second on the server to prevent exploit spam.
 - **Speed soft cap:** Roblox physics breaks at extreme WalkSpeed. Map Huss → WalkSpeed with a curve (e.g. logarithmic) and a hard cap (~500). The displayed Huss number can keep growing forever; actual speed growth slows. Tune in `Config.luau`.
 - **Purchases:** use `MarketplaceService.ProcessReceipt` on the server. Only return `PurchaseGranted` after the reward is applied AND saved. Handle player leaving mid-purchase.

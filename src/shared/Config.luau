@@ -4,21 +4,11 @@
 local Config = {}
 
 --------------------------------------------------------------------------------
--- +1 Huss gain rules (server-side)
+-- Huss gain rules (server-side). Huss comes from coins on the track; see Coins below.
 --------------------------------------------------------------------------------
 Config.Huss = {
-	-- How often the server checks movement and grants Huss (seconds).
+	-- How often the server checks the Auto Huss pass (seconds).
 	TickInterval = 0.1,
-	-- Studs of real horizontal movement that count as one "step".
-	StepDistance = 4,
-	-- Huss granted per step before multipliers.
-	GainPerStep = 1,
-	-- Rate limit: max steps credited per second, no matter how fast you go.
-	-- (The "Huss Capacity" upgrade raises this a bit, see Upgrades.)
-	MaxStepsPerSecond = 20,
-	-- Moves bigger than (WalkSpeed * dt * TeleportSlack + TeleportGrace) count as teleports and earn nothing.
-	TeleportSlack = 1.5,
-	TeleportGrace = 2,
 }
 
 --------------------------------------------------------------------------------
@@ -49,6 +39,8 @@ Config.Sound = {
 	HussId = "rbxassetid://120105311693323",
 	-- Played on milestone popups. Falls back to HussId when empty.
 	HussTripleId = "rbxassetid://104031308573146",
+	-- Coin "ching" layered on top of the huss when you grab a coin.
+	CoinId = "rbxasset://sounds/electronicpingshort.wav",
 	-- Seconds between huss sounds at walking speed / at max speed.
 	SlowInterval = 0.85,
 	FastInterval = 0.09,
@@ -170,6 +162,25 @@ Config.Chasers = {
 }
 
 --------------------------------------------------------------------------------
+-- Coins: the only way to earn Huss while running. The server checks every pickup.
+-- Coin value = max(MinValue, ExpectedHuss of the section * ValueFraction), then
+-- x your Huss multiplier x combo bonus.
+--------------------------------------------------------------------------------
+Config.Coins = {
+	MinValue = 3,
+	ValueFraction = 0.0008,
+	MegaMultiplier = 10, -- big coins in risky spots
+	MegaChance = 0.35, -- per obstacle that has a risky spot
+	-- Coin rows fill the road between obstacles.
+	RowEvery = 42, -- studs between row starts
+	RowChance = 0.75,
+	PerRow = 5,
+	Spacing = 7, -- studs between coins in a row
+	PickupRadius = 4, -- sideways; the Coin Magnet upgrade adds to this
+	Height = 3, -- coin center above the road
+}
+
+--------------------------------------------------------------------------------
 -- Obstacles (server checks every hit; parts are visual only)
 --------------------------------------------------------------------------------
 Config.Obstacles = {
@@ -177,21 +188,50 @@ Config.Obstacles = {
 	SecondsApart = 2.0,
 	MinSpacing = 70,
 	GateClearance = 35, -- keep obstacles off the gates
-	-- Chance of an extra orb line between obstacles.
-	OrbChance = 0.6,
-	OrbsPerLine = 6,
-	OrbSpacing = 8,
-	OrbMinHuss = 3,
-	OrbHussFraction = 0.001, -- of the section's ExpectedHuss
-	PickupRadius = 4.5,
+	Leniency = 0.6, -- studs of forgiveness on every hitbox
 
 	HurdleHeight = 2.2,
+	-- Hurdle Run: 3 hurdles spaced so you land between them.
+	HurdleRunCount = 3,
+	HurdleRunSeconds = 0.6, -- spacing = max(HurdleRunMinGap, speed * this)
+	HurdleRunMinGap = 16,
+
 	WallHeight = 14,
 	WallGap = 13,
+	-- Sliding Wall: the gap moves side to side.
+	SlideWallPeriodMin = 3.0,
+	SlideWallPeriodMax = 4.8,
+
 	MoverSize = Vector3.new(12, 4, 4),
 	MoverPeriodMin = 2.6,
 	MoverPeriodMax = 4.4,
-	Leniency = 0.6, -- studs of forgiveness on every hitbox
+	WreckingBallSize = 7,
+
+	-- Spinner: a hurdle-height bar spinning around a hub. Jump it or time it.
+	SpinnerHeight = 2.2,
+	SpinnerPeriodMin = 2.2,
+	SpinnerPeriodMax = 3.4,
+
+	-- Laser gate: full-width beams that blink. Pure timing, jumping won't save you.
+	LaserPeriodMin = 1.8,
+	LaserPeriodMax = 2.8,
+	LaserDuty = 0.45, -- fraction of the cycle the beams are on
+	LaserWarn = 0.35, -- seconds of flicker before they turn on
+	LaserHeight = 7,
+
+	-- Limbo bar: bobs up and down. Jump it when low, run under when high.
+	LimboLow = 1.0, -- bar center at its lowest
+	LimboHigh = 9.5, -- bar center at its highest
+	LimboThickness = 1,
+	LimboPeriodMin = 2.0,
+	LimboPeriodMax = 3.2,
+	BodyHeight = 5, -- feet to head, for limbo checks
+
+	-- Banana peels scattered on the road. Step on one = slip.
+	PeelCountMin = 4,
+	PeelCountMax = 8,
+	PeelRadius = 1.6,
+	PeelFieldLength = 40,
 
 	JumpPadLaunch = 105, -- upward velocity (moon gravity makes this huge)
 	BoostSeconds = 3,
@@ -202,14 +242,23 @@ Config.Obstacles = {
 	TripHussLoss = 0.02,
 
 	ComboMax = 20,
-	ComboOrbBonus = 0.1, -- +10% orb Huss per combo
+	ComboCoinBonus = 0.1, -- +10% coin Huss per combo
 	ComboWinsBonus = 0.05, -- +5% gate Wins per combo
 
 	-- Weighted mix per world theme.
 	Mix = {
-		Valley = { Hurdle = 35, Wall = 20, Mover = 15, Orbs = 20, JumpPad = 5, Boost = 5 },
-		Party = { Hurdle = 20, Wall = 25, Mover = 25, Orbs = 15, JumpPad = 7, Boost = 8 },
-		Moon = { Hurdle = 25, Wall = 25, Mover = 20, Orbs = 10, JumpPad = 12, Boost = 8 },
+		Valley = {
+			Hurdle = 18, HurdleRun = 10, Wall = 10, SlideWall = 5, Mover = 10, Spinner = 8,
+			Peels = 12, Limbo = 6, Laser = 0, Coins = 12, JumpPad = 5, Boost = 4,
+		},
+		Party = {
+			Hurdle = 8, HurdleRun = 8, Wall = 8, SlideWall = 10, Mover = 12, Spinner = 10,
+			Peels = 10, Limbo = 10, Laser = 10, Coins = 8, JumpPad = 6, Boost = 6,
+		},
+		Moon = {
+			Hurdle = 8, HurdleRun = 10, Wall = 8, SlideWall = 10, Mover = 8, Spinner = 12,
+			Peels = 6, Limbo = 10, Laser = 14, Coins = 6, JumpPad = 10, Boost = 6,
+		},
 	} :: { [string]: { [string]: number } },
 }
 
@@ -250,13 +299,13 @@ Config.Upgrades = {
 		PerLevel = 0.25,
 	},
 	{
-		Id = "Capacity",
-		Name = "Huss Capacity",
-		Description = "+2 max steps/sec per level",
+		Id = "Magnet",
+		Name = "Coin Magnet",
+		Description = "+0.6 studs coin pickup reach per level",
 		BaseCost = 25,
 		CostGrowth = 1.8,
 		MaxLevel = 10,
-		PerLevel = 2,
+		PerLevel = 0.6,
 	},
 } :: { UpgradeDef }
 
@@ -307,7 +356,7 @@ Config.Products = {
 
 Config.PassEffects = {
 	DoubleHussMultiplier = 2,
-	AutoHussStepsPerSecond = 5, -- steps credited while standing still
+	AutoHussPerSecond = 5, -- Huss per second while standing still (x multiplier)
 	VIPWinsBonus = 0.10,
 }
 

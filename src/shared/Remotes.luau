@@ -16,7 +16,7 @@ local EVENT_NAMES = {
 	"ProfileSync", -- (snapshot table)
 	"WorldChanged", -- (worldIndex)
 	"Unragdoll", -- ()
-	"ObstacleEvent", -- (kind, a?, b?) trip/clear/orb/launch/boost/reset
+	"ObstacleEvent", -- (kind, a?, b?) trip/clear/coin/launch/boost/reset
 	-- client -> server
 	"BuyUpgrade", -- (upgradeId)
 	"BuyTrail", -- (trailId)

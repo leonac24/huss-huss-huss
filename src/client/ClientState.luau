@@ -24,7 +24,6 @@ ClientState.data = {
 	Passes = {},
 	Multiplier = 1,
 	WinsMultiplier = 1,
-	MaxSteps = Config.Huss.MaxStepsPerSecond,
 	RebirthCost = Config.rebirthCost(0),
 	World = 1,
 } :: { [string]: any }

@@ -49,7 +49,7 @@ function World.teleportTo(player: Player, world: number)
 	world = math.clamp(world, 1, #Config.Worlds)
 	local changed = run.world ~= world
 	run.claimed = {}
-	run.orbs = {}
+	run.coins = {}
 	run.respawn = nil
 	ObstacleEvent:FireClient(player, "reset")
 	PlayerData.setWorld(player, world)

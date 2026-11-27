@@ -37,7 +37,7 @@ export type Run = {
 	tripped: boolean, -- ragdolled by an obstacle
 	combo: number, -- clean obstacles in a row
 	boostUntil: number, -- os.clock() when a boost pad wears off
-	orbs: { [number]: boolean }, -- orb ids collected this lap
+	coins: { [number]: boolean }, -- coin ids collected this lap
 }
 
 local PlayerData = {}
@@ -117,10 +117,11 @@ function PlayerData.winsMultiplier(player: Player): number
 	return if PlayerData.hasPass(player, "VIP") then 1 + Config.PassEffects.VIPWinsBonus else 1
 end
 
-function PlayerData.maxStepsPerSecond(player: Player): number
-	local cap = upgradeDef("Capacity")
-	local bonus = if cap then PlayerData.upgradeLevel(player, "Capacity") * cap.PerLevel else 0
-	return Config.Huss.MaxStepsPerSecond + bonus
+-- Sideways coin pickup reach (base + Coin Magnet upgrade).
+function PlayerData.coinReach(player: Player): number
+	local magnet = upgradeDef("Magnet")
+	local bonus = if magnet then PlayerData.upgradeLevel(player, "Magnet") * magnet.PerLevel else 0
+	return Config.Coins.PickupRadius + bonus
 end
 
 local function snapshot(player: Player): { [string]: any }
@@ -139,7 +140,6 @@ local function snapshot(player: Player): { [string]: any }
 		Passes = table.clone(run.passes),
 		Multiplier = PlayerData.multiplier(player),
 		WinsMultiplier = PlayerData.winsMultiplier(player),
-		MaxSteps = PlayerData.maxStepsPerSecond(player),
 		RebirthCost = Config.rebirthCost(p.Rebirths),
 		World = run.world,
 	}
@@ -273,6 +273,11 @@ function PlayerData.register(player: Player, profile: Profile)
 	if RunService:IsStudio() and Config.Debug.StudioStartingHuss > 0 then
 		profile.Huss = math.max(profile.Huss, Config.Debug.StudioStartingHuss)
 	end
+	-- "Huss Capacity" (max steps/sec) became "Coin Magnet" when Huss moved to coins.
+	if profile.Upgrades.Capacity then
+		profile.Upgrades.Magnet = math.max(profile.Upgrades.Magnet or 0, profile.Upgrades.Capacity)
+		profile.Upgrades.Capacity = nil
+	end
 	profiles[player] = profile
 	runs[player] = {
 		world = 1,
@@ -287,7 +292,7 @@ function PlayerData.register(player: Player, profile: Profile)
 		tripped = false,
 		combo = 0,
 		boostUntil = 0,
-		orbs = {},
+		coins = {},
 	}
 	player:SetAttribute("World", 1)
 	makeLeaderstats(player, profile)

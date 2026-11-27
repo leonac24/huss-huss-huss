@@ -1,15 +1,10 @@
 --!strict
--- Server-authoritative +1 Huss on movement, and Huss -> WalkSpeed.
+-- Huss -> WalkSpeed, plus the Auto Huss pass.
 --
--- Each tick, for every loaded player:
---   1. Humanoid must be alive, not ragdolled, and MoveDirection.Magnitude > 0.
---   2. Root part must have actually moved horizontally (and not teleported).
---   3. Distance moved accumulates into "steps" (Config.Huss.StepDistance studs each).
---   4. Steps are rate limited by a per-player token bucket.
---   5. Huss += steps * GainPerStep * multiplier.
--- Auto Huss pass: standing still still earns AutoHussStepsPerSecond.
+-- Huss is earned from coins on the track (ObstacleService checks every pickup).
+-- Auto Huss pass: standing still earns AutoHussPerSecond x multiplier.
 -- WalkSpeed is driven from the profile's Huss, so anything that changes Huss
--- (saves, purchases, getting caught, rebirth) updates speed automatically.
+-- (coins, saves, purchases, getting caught, rebirth) updates speed automatically.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -22,11 +17,10 @@ local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
 
 local HussGained = Remotes.event("HussGained")
 local HC = Config.Huss
+local OC = Config.Obstacles
 
 type State = {
 	lastPos: Vector3?,
-	distance: number, -- unspent studs toward the next step
-	tokens: number, -- rate-limit bucket
 }
 
 local states: { [Player]: State } = {}
@@ -34,8 +28,6 @@ local states: { [Player]: State } = {}
 local function flat(v: Vector3): Vector3
 	return Vector3.new(v.X, 0, v.Z)
 end
-
-local OC = Config.Obstacles
 
 local function targetSpeed(player: Player): number
 	local p = PlayerData.get(player)
@@ -59,7 +51,6 @@ local function onCharacterAdded(player: Player, character: Model)
 	local state = states[player]
 	if state then
 		state.lastPos = nil
-		state.distance = 0
 	end
 	local humanoid = character:WaitForChild("Humanoid", 10) :: Humanoid?
 	if not humanoid then
@@ -76,7 +67,7 @@ local function onCharacterAdded(player: Player, character: Model)
 end
 
 PlayerData.onLoaded(function(player: Player)
-	states[player] = { lastPos = nil, distance = 0, tokens = 0 }
+	states[player] = { lastPos = nil }
 	player.CharacterAdded:Connect(function(character)
 		onCharacterAdded(player, character)
 	end)
@@ -95,24 +86,14 @@ Players.PlayerRemoving:Connect(function(player)
 	states[player] = nil
 end)
 
-local function grant(player: Player, steps: number)
-	local gain = steps * HC.GainPerStep * PlayerData.multiplier(player)
-	local added = PlayerData.addHuss(player, gain)
-	if added > 0 then
-		local p = PlayerData.get(player)
-		HussGained:FireClient(player, added, if p then p.Huss else 0)
-	end
-end
-
 local function tickPlayer(player: Player, state: State, dt: number)
-	local maxSteps = PlayerData.maxStepsPerSecond(player)
-	-- Refill rate-limit bucket (max one second of burst).
-	state.tokens = math.min(state.tokens + maxSteps * dt, maxSteps)
-
 	local run = PlayerData.run(player)
 	if run and run.boostUntil > 0 and os.clock() >= run.boostUntil then
 		run.boostUntil = 0
 		applySpeed(player)
+	end
+	if not PlayerData.hasPass(player, "AutoHuss") then
+		return
 	end
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
@@ -122,38 +103,19 @@ local function tickPlayer(player: Player, state: State, dt: number)
 		return
 	end
 
+	-- Standing still = not trying to move and not actually moving.
 	local pos = flat(root.Position)
 	local lastPos = state.lastPos
 	state.lastPos = pos
-	if not lastPos then
+	if not lastPos or humanoid.MoveDirection.Magnitude > 0 or (pos - lastPos).Magnitude > 0.5 then
 		return
 	end
-
-	local moving = humanoid.MoveDirection.Magnitude > 0
-	if not moving then
-		if PlayerData.hasPass(player, "AutoHuss") then
-			state.distance += Config.PassEffects.AutoHussStepsPerSecond * HC.StepDistance * dt
-		else
-			return
-		end
-	else
-		local moved = (pos - lastPos).Magnitude
-		local maxPlausible = humanoid.WalkSpeed * dt * HC.TeleportSlack + HC.TeleportGrace
-		if moved <= 0.05 or moved > maxPlausible then
-			return
-		end
-		state.distance += moved
+	local gain = Config.PassEffects.AutoHussPerSecond * dt * PlayerData.multiplier(player)
+	local added = PlayerData.addHuss(player, gain)
+	if added > 0 then
+		local p = PlayerData.get(player)
+		HussGained:FireClient(player, added, if p then p.Huss else 0)
 	end
-
-	local steps = math.min(math.floor(state.distance / HC.StepDistance), math.floor(state.tokens))
-	if steps <= 0 then
-		return
-	end
-	state.tokens -= steps
-	state.distance -= steps * HC.StepDistance
-	-- Movement beyond the rate limit is discarded, not banked.
-	state.distance = math.min(state.distance, HC.StepDistance)
-	grant(player, steps)
 end
 
 local elapsed = 0
