@@ -1,0 +1,339 @@
+--!strict
+-- All tunable numbers live here.
+
+local Config = {}
+
+--------------------------------------------------------------------------------
+-- +1 Huss gain rules (server-side)
+--------------------------------------------------------------------------------
+Config.Huss = {
+	-- How often the server checks movement and grants Huss (seconds).
+	TickInterval = 0.1,
+	-- Studs of real horizontal movement that count as one "step".
+	StepDistance = 4,
+	-- Huss granted per step before multipliers.
+	GainPerStep = 1,
+	-- Rate limit: max steps credited per second, no matter how fast you go.
+	-- (The "Huss Capacity" upgrade raises this a bit, see Upgrades.)
+	MaxStepsPerSecond = 20,
+	-- Moves bigger than (WalkSpeed * dt * TeleportSlack + TeleportGrace) count as teleports and earn nothing.
+	TeleportSlack = 1.5,
+	TeleportGrace = 2,
+}
+
+--------------------------------------------------------------------------------
+-- Huss -> WalkSpeed curve. Displayed Huss grows forever; speed flattens out.
+--   speed = Base + CurveScale * ln(1 + huss / CurveDivisor), capped at HardCap
+--   Huss 10 ~ 44, 100 ~ 112, 1K ~ 200, 10K ~ 292, 100K ~ 384, 1M ~ 476
+--------------------------------------------------------------------------------
+Config.Speed = {
+	Base = 16,
+	CurveScale = 40,
+	CurveDivisor = 10,
+	HardCap = 500,
+}
+
+function Config.speedForHuss(huss: number): number
+	local s = Config.Speed
+	local speed = s.Base + s.CurveScale * math.log(1 + math.max(huss, 0) / s.CurveDivisor)
+	return math.min(speed, s.HardCap)
+end
+
+--------------------------------------------------------------------------------
+-- Huss sound + feel (client)
+--------------------------------------------------------------------------------
+Config.Sound = {
+	-- Upload assets/huss.wav and assets/huss_triple.wav (Studio: View > Asset Manager >
+	-- Bulk Import, or Creator Dashboard > Audio) and paste the ids like "rbxassetid://123".
+	-- Until then a sound that ships with Roblox is used so it works out of the box.
+	HussId = "rbxasset://sounds/swoosh.wav",
+	-- Played on milestone popups. Falls back to HussId when empty.
+	HussTripleId = "",
+	-- Seconds between huss sounds at walking speed / at max speed.
+	SlowInterval = 0.85,
+	FastInterval = 0.09,
+	MinPlaybackSpeed = 0.9,
+	MaxPlaybackSpeed = 1.7,
+	MinVolume = 0.45,
+	MaxVolume = 1.0, -- clamped so it stays funny, not painful
+	PitchJitter = 0.06, -- random +/- per huss so it doesn't sound like a loop
+	-- Optional party music for The Party Street (0 = none). Paste an audio asset id number.
+	PartyMusicId = 0,
+}
+
+Config.Camera = {
+	BaseFOV = 70,
+	MaxFOV = 110,
+	-- Speed lines appear above this speed.
+	SpeedLinesFrom = 90,
+	-- Camera shake starts above this speed.
+	ShakeFrom = 300,
+}
+
+Config.Popups = {
+	-- Max "+N" popups per second (gains in between are summed into the next one).
+	MaxPerSecond = 7,
+}
+
+-- Milestone popups when Huss first crosses these values this run.
+Config.Milestones = {
+	{ Huss = 100, Text = "HUSS 100" },
+	{ Huss = 500, Text = "HUSS 500!" },
+	{ Huss = 1_000, Text = "HUSS 1K!!" },
+	{ Huss = 5_000, Text = "LUNGS ON FIRE" },
+	{ Huss = 10_000, Text = "HUSS 10K!!!" },
+	{ Huss = 50_000, Text = "HUSSING TOO HARD" },
+	{ Huss = 100_000, Text = "HUSS 100K" },
+	{ Huss = 1_000_000, Text = "HUSS 1M?!" },
+	{ Huss = 10_000_000, Text = "THE HUSS IS ETERNAL" },
+	{ Huss = 1_000_000_000, Text = "HUSS GOD" },
+}
+
+--------------------------------------------------------------------------------
+-- Worlds. Each is a straight track along -Z. Gates award Wins once per lap.
+-- Section i = the stretch leading up to Gates[i]. Chasers in that section run at
+-- speedForHuss(ExpectedHuss) * Chasers.SpeedFactor.
+--------------------------------------------------------------------------------
+Config.Track = {
+	WorldSpacing = 4000, -- studs between world origins along X
+	RoadWidth = 44,
+	PlayWidth = 60, -- invisible walls keep you in this lane (obstacles span all of it)
+	GroundWidth = 320, -- scenery width
+	SpawnAreaLength = 120, -- grass behind the start line
+	SafeZone = 150, -- no chasers in the first N studs (AFK-safe)
+	MarkerEvery = 250,
+}
+
+export type GateDef = { Distance: number, Wins: number, ExpectedHuss: number }
+export type WorldDef = {
+	Name: string,
+	Theme: string,
+	UnlockHuss: number,
+	Length: number,
+	Gates: { GateDef },
+}
+
+Config.Worlds = {
+	{
+		Name = "Huss Valley",
+		Theme = "Valley",
+		UnlockHuss = 0,
+		Length = 4000,
+		Gates = {
+			{ Distance = 800, Wins = 1, ExpectedHuss = 0 },
+			{ Distance = 1800, Wins = 2, ExpectedHuss = 40 },
+			{ Distance = 3000, Wins = 4, ExpectedHuss = 150 },
+			{ Distance = 4000, Wins = 8, ExpectedHuss = 400 },
+		},
+	},
+	{
+		Name = "The Party Street",
+		Theme = "Party",
+		UnlockHuss = 2_000,
+		Length = 8000,
+		Gates = {
+			{ Distance = 1500, Wins = 10, ExpectedHuss = 1_500 },
+			{ Distance = 3500, Wins = 20, ExpectedHuss = 3_000 },
+			{ Distance = 5500, Wins = 35, ExpectedHuss = 6_000 },
+			{ Distance = 8000, Wins = 60, ExpectedHuss = 10_000 },
+		},
+	},
+	{
+		Name = "The Moon",
+		Theme = "Moon",
+		UnlockHuss = 25_000,
+		Length = 12000,
+		Gates = {
+			{ Distance = 3000, Wins = 100, ExpectedHuss = 20_000 },
+			{ Distance = 6000, Wins = 200, ExpectedHuss = 40_000 },
+			{ Distance = 9000, Wins = 350, ExpectedHuss = 80_000 },
+			{ Distance = 12000, Wins = 600, ExpectedHuss = 150_000 },
+		},
+	},
+} :: { WorldDef }
+
+Config.MoonGravityScale = 0.3
+
+--------------------------------------------------------------------------------
+-- Chasers
+--------------------------------------------------------------------------------
+Config.Chasers = {
+	SpeedFactor = 0.9, -- vs expected speed for the section
+	MinSpeed = 13,
+	SpawnBehind = 90, -- studs behind the player
+	DespawnBehind = 450, -- give up when this far behind
+	RespawnCooldown = 5, -- seconds before a new chaser spawns
+	CatchDistance = 6,
+	HussLossPercent = 0.15, -- of current-run Huss when caught
+	RagdollTime = 3,
+	ReviveWindow = 12, -- seconds the Revive offer stays up
+}
+
+--------------------------------------------------------------------------------
+-- Obstacles (server checks every hit; parts are visual only)
+--------------------------------------------------------------------------------
+Config.Obstacles = {
+	-- Gap between obstacles = section speed * SecondsApart (at least MinSpacing studs).
+	SecondsApart = 2.0,
+	MinSpacing = 70,
+	GateClearance = 35, -- keep obstacles off the gates
+	-- Chance of an extra orb line between obstacles.
+	OrbChance = 0.6,
+	OrbsPerLine = 6,
+	OrbSpacing = 8,
+	OrbMinHuss = 3,
+	OrbHussFraction = 0.001, -- of the section's ExpectedHuss
+	PickupRadius = 4.5,
+
+	HurdleHeight = 2.2,
+	WallHeight = 14,
+	WallGap = 13,
+	MoverSize = Vector3.new(12, 4, 4),
+	MoverPeriodMin = 2.6,
+	MoverPeriodMax = 4.4,
+	Leniency = 0.6, -- studs of forgiveness on every hitbox
+
+	JumpPadLaunch = 105, -- upward velocity (moon gravity makes this huge)
+	BoostSeconds = 3,
+	BoostMultiplier = 1.5,
+	BoostCap = 600, -- boosted speed may exceed the normal hard cap a bit
+
+	TripTime = 1.4,
+	TripHussLoss = 0.02,
+
+	ComboMax = 20,
+	ComboOrbBonus = 0.1, -- +10% orb Huss per combo
+	ComboWinsBonus = 0.05, -- +5% gate Wins per combo
+
+	-- Weighted mix per world theme.
+	Mix = {
+		Valley = { Hurdle = 35, Wall = 20, Mover = 15, Orbs = 20, JumpPad = 5, Boost = 5 },
+		Party = { Hurdle = 20, Wall = 25, Mover = 25, Orbs = 15, JumpPad = 7, Boost = 8 },
+		Moon = { Hurdle = 25, Wall = 25, Mover = 20, Orbs = 10, JumpPad = 12, Boost = 8 },
+	} :: { [string]: { [string]: number } },
+}
+
+--------------------------------------------------------------------------------
+-- Rebirth
+--------------------------------------------------------------------------------
+Config.Rebirth = {
+	BaseCost = 50_000, -- Huss needed for rebirth #1
+	CostGrowth = 1.0, -- cost = BaseCost * (1 + rebirths * CostGrowth)
+	MultiplierPerRebirth = 0.5, -- permanent +0.5x Huss per rebirth
+}
+
+function Config.rebirthCost(rebirths: number): number
+	return math.floor(Config.Rebirth.BaseCost * (1 + rebirths * Config.Rebirth.CostGrowth))
+end
+
+--------------------------------------------------------------------------------
+-- Upgrades bought with Wins
+--------------------------------------------------------------------------------
+export type UpgradeDef = {
+	Id: string,
+	Name: string,
+	Description: string,
+	BaseCost: number,
+	CostGrowth: number,
+	MaxLevel: number,
+	PerLevel: number,
+}
+
+Config.Upgrades = {
+	{
+		Id = "Lungs",
+		Name = "Bigger Lungs",
+		Description = "+0.25x Huss per level",
+		BaseCost = 10,
+		CostGrowth = 1.6,
+		MaxLevel = 25,
+		PerLevel = 0.25,
+	},
+	{
+		Id = "Capacity",
+		Name = "Huss Capacity",
+		Description = "+2 max steps/sec per level",
+		BaseCost = 25,
+		CostGrowth = 1.8,
+		MaxLevel = 10,
+		PerLevel = 2,
+	},
+} :: { UpgradeDef }
+
+function Config.upgradeCost(def: UpgradeDef, level: number): number
+	return math.floor(def.BaseCost * def.CostGrowth ^ level)
+end
+
+--------------------------------------------------------------------------------
+-- Trails
+--------------------------------------------------------------------------------
+export type TrailDef = { Id: string, Name: string, Cost: number, VIPOnly: boolean?, Colors: { Color3 } }
+
+Config.Trails = {
+	{ Id = "Dust", Name = "Dust", Cost = 0, Colors = { Color3.fromRGB(196, 164, 120), Color3.fromRGB(140, 110, 80) } },
+	{ Id = "Bubblegum", Name = "Bubblegum", Cost = 30, Colors = { Color3.fromRGB(255, 120, 200), Color3.fromRGB(255, 200, 240) } },
+	{ Id = "Fire", Name = "Fire", Cost = 150, Colors = { Color3.fromRGB(255, 220, 60), Color3.fromRGB(255, 60, 20) } },
+	{
+		Id = "Rainbow",
+		Name = "Rainbow",
+		Cost = 600,
+		Colors = {
+			Color3.fromRGB(255, 60, 60),
+			Color3.fromRGB(255, 200, 40),
+			Color3.fromRGB(60, 220, 90),
+			Color3.fromRGB(60, 140, 255),
+			Color3.fromRGB(190, 80, 255),
+		},
+	},
+	{ Id = "Galaxy", Name = "Galaxy", Cost = 2500, Colors = { Color3.fromRGB(40, 0, 90), Color3.fromRGB(120, 60, 255), Color3.fromRGB(255, 255, 255) } },
+	{ Id = "Gold", Name = "Golden (VIP)", Cost = 0, VIPOnly = true, Colors = { Color3.fromRGB(255, 215, 0), Color3.fromRGB(255, 250, 200) } },
+} :: { TrailDef }
+
+--------------------------------------------------------------------------------
+-- Monetization. Create these in the Creator Dashboard and paste the ids.
+-- While an id is 0 the button shows but purchases are faked in Studio only.
+--------------------------------------------------------------------------------
+Config.GamePasses = {
+	DoubleHuss = 0,
+	AutoHuss = 0,
+	VIP = 0,
+}
+
+Config.Products = {
+	Huss1000 = 0,
+	SkipWorld = 0,
+	Revive = 0,
+}
+
+Config.PassEffects = {
+	DoubleHussMultiplier = 2,
+	AutoHussStepsPerSecond = 5, -- steps credited while standing still
+	VIPWinsBonus = 0.10,
+}
+
+Config.ProductEffects = {
+	HussBoost = 1000,
+}
+
+--------------------------------------------------------------------------------
+-- Saving
+--------------------------------------------------------------------------------
+Config.Data = {
+	StoreName = "HussPlayerData_v1",
+	AutosaveInterval = 60,
+	SessionLockTimeout = 1800, -- seconds before a lock from a crashed server is considered stale
+	LoadAttempts = 5,
+	SaveAttempts = 4,
+}
+
+--------------------------------------------------------------------------------
+-- Studio-only testing helpers. Ignored in live servers.
+--------------------------------------------------------------------------------
+Config.Debug = {
+	-- Every player starts with this much Huss in Studio (0 = off).
+	StudioStartingHuss = 0,
+	-- In Studio, buttons for passes/products with id 0 grant for free so you can test.
+	StudioFakePurchases = true,
+}
+
+return Config

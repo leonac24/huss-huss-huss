@@ -1,0 +1,95 @@
+# +1 Huss Every Step 🏃💨 — Game Spec
+
+Roblox game built with Rojo. All code is Luau. You (Claude Code) write every script; the human playtests in Studio and reports errors from the Output window.
+
+## The pitch
+Every step you take gives you +1 Huss (speed). The faster you go, the faster and louder you go "huss huss huss." Sprint down Huss Valley, outrun the things chasing you, reach new worlds, rebirth, go even faster. Dumb, loud, clippable.
+
+Title for publishing: `[NEW] +1 Huss Every Step 🏃💨`
+
+## Core loop
+1. Player spawns at the start of a long, straight dirt road (Huss Valley).
+2. While the player is moving, they gain **+1 Huss every step** (server-side tick, see Technical rules).
+3. Huss converts into actual WalkSpeed (with a soft cap, see below).
+4. Distance markers along the road. Reaching **gates** at the end of each section awards **Wins**.
+5. Wins buy upgrades (Huss multipliers, trails).
+6. **Rebirth**: reset Huss and world progress → permanent Huss multiplier.
+7. Repeat, faster.
+
+## Huss feedback (this is the whole joke — make it great)
+- One "huss" breathing sound effect (placeholder asset ID in `Config.luau`; human will record their own).
+- Play it on a cadence tied to speed: slow at low Huss, frantic at high Huss.
+- `Sound.PlaybackSpeed` and volume increase with Huss (clamped so it stays funny, not painful).
+- Camera FOV widens with speed (70 → ~110).
+- Wind/speed-line particles appear above a threshold.
+- Floating "+1" text pops above the player's head on each gain (client-side, throttled).
+- Milestone popups: "HUSS 100", "HUSS 1K", "HUSS 10K", "HUSSING TOO HARD" etc.
+
+## Worlds (each unlocks at a Huss threshold)
+1. **Huss Valley**: dirt road, low-poly hills, weird low-poly creatures chasing from behind.
+2. **The Party Street**: suburban street, every house is having a party with music and lights. You are not invited. Signs say "everybody's partying except you."
+3. **The Moon**: low gravity, huss echoes.
+Each world is a longer track with Win gates spaced along it. Thresholds and rewards live in `Config.luau`.
+
+## Chasers
+- Low-poly creatures spawn behind the player and chase at a speed slightly below the player's expected speed for that section.
+- If caught: player **ragdolls** (trend!), loses a % of current-run Huss (not saved stats), respawns at section start.
+- Keep chaser AI simple: move toward player along the road axis.
+
+## Stats (leaderstats)
+- `Huss` (current speed stat)
+- `Wins`
+- `Rebirths`
+
+## Monetization (all server-validated)
+Game passes:
+- **2x Huss**: double Huss gain, permanently
+- **Auto Huss**: gain Huss while standing still (AFK-friendly)
+- **VIP**: chat tag, golden trail, +10% Wins
+
+Developer products (repeatable):
+- **+1,000 Huss** instant boost
+- **Skip to next world**
+- **Revive** (when caught, keep your Huss)
+
+Prompt purchases at natural moments: after getting caught, near a locked world gate, on milestone popups. Never block core play.
+
+## Technical rules (must follow)
+- **Server authoritative.** Huss is incremented ONLY on the server. Server checks the humanoid's `MoveDirection.Magnitude > 0` and actual position change before granting Huss. The client never sends "give me Huss."
+- **Rate limit** gains per second on the server to prevent exploit spam.
+- **Speed soft cap:** Roblox physics breaks at extreme WalkSpeed. Map Huss → WalkSpeed with a curve (e.g. logarithmic) and a hard cap (~500). The displayed Huss number can keep growing forever; actual speed growth slows. Tune in `Config.luau`.
+- **Purchases:** use `MarketplaceService.ProcessReceipt` on the server. Only return `PurchaseGranted` after the reward is applied AND saved. Handle player leaving mid-purchase.
+- **Saving:** DataStore (or ProfileStore-style session locking) for Huss, Wins, Rebirths, owned upgrades, unlocked worlds. Save on leave, on interval, and on `game:BindToClose`. Retry with backoff on failure.
+- **Big numbers:** format as 1.2K / 3.4M / 5.6B in UI.
+- All tunable numbers (thresholds, multipliers, prices, sound timing) go in `src/shared/Config.luau`.
+
+## File layout (Rojo)
+```
+src/
+  server/
+    HussService.server.luau      -- movement check, +1 Huss ticks, speed curve
+    DataService.server.luau      -- load/save, session handling
+    PurchaseService.server.luau  -- game passes, ProcessReceipt
+    ChaserService.server.luau    -- spawning + chase + catch/ragdoll
+    WorldService.server.luau     -- gates, Wins, world unlocks, rebirth
+  client/
+    HussFX.client.luau           -- huss sound cadence, FOV, particles, +1 popups
+    UI.client.luau               -- stats HUD, shop, rebirth button, milestone popups
+  shared/
+    Config.luau                  -- all tunable values
+    Format.luau                  -- number formatting
+    Remotes.luau                 -- RemoteEvent/Function definitions
+```
+Worlds/tracks can be generated procedurally from code (low-poly parts: road segments, hills, houses, gates) so nothing has to be hand-placed in Studio.
+
+## Build order
+1. Rojo project + leaderstats + server-side +1 Huss on movement + speed curve. **Playtest.**
+2. Huss sound/FOV/particles/+1 popups. **Playtest. This must feel funny before moving on.**
+3. Procedural Huss Valley track + Win gates + saving.
+4. Chasers + ragdoll on catch.
+5. Rebirth + worlds 2–3.
+6. Shop UI + game passes + dev products.
+7. Polish: milestone popups, trails, thumbnails/icons (human handles).
+
+## Out of scope for v1
+Pets, trading, daily rewards, leaderboards beyond leaderstats. Add after launch if the game gets players.

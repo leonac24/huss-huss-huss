@@ -1,0 +1,10 @@
+# Studio place files (big binaries, backed up separately)
+*.rbxl
+*.rbxlx
+*.lock
+sourcemap.json
+.DS_Store
+
+# Claude Code local state (worktrees, local settings)
+.claude/worktrees/
+.claude/settings.local.json
