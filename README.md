@@ -1,4 +1,4 @@
-# +1 Huss Every Step 🏃💨
+# +1 Huss Obby 🏃💨
 
 A Roblox obby where Huss is speed: grab spinning gold **Huss coins** to get faster, and the faster you go, the faster and louder you go *"huss huss huss."* Hop across stages over lava, punch and the void of space, outrun the thing chasing you, collect Wins at gates, unlock new worlds, rebirth, and do it all again faster.
 
