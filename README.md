@@ -1,6 +1,6 @@
-# +1 Huss Every Step 🏃💨
+# +1 Huss Obby 🏃💨
 
-A Roblox obby where Huss is speed: grab spinning gold **Huss coins** to get faster, and the faster you go, the faster and louder you go *"huss huss huss."* Hop across stages over lava, punch and the void of space, outrun the thing chasing you, collect Wins at gates, unlock new worlds, rebirth, and do it all again faster.
+A Roblox obby where Huss is speed: grab spinning gold **Huss coins** to get faster, and the faster you go, the faster and louder you go *"huss huss huss."* Hop across stages over lava, punch and the void of space, collect Wins at gates, unlock new worlds, rebirth, and do it all again faster.
 
 Built with [Rojo](https://github.com/rojo-rbx/rojo) 7.7.1 (managed by Rokit). All code is Luau. Full design in [`SPEC.md`](SPEC.md).
 
@@ -11,7 +11,7 @@ Built with [Rojo](https://github.com/rojo-rbx/rojo) 7.7.1 (managed by Rokit). Al
 - **Runway hazards** between stages: hurdles, hurdle runs, walls, sliding walls, movers, wrecking balls, blinking lasers, limbo bars and banana peels. Lasers, sweepers and kill tiles send you back to your checkpoint; the rest knock you down (ragdoll, lose 2% Huss). Clean stages build a **combo** (up to x20) that boosts coin Huss and gate Wins.
 - **The huss.** The breathing sound speeds up and gets louder with speed. The FOV widens from 70 to 110, speed lines and camera shake kick in, "+N" pops over your head, and milestone banners appear ("HUSS 1K!!", "LUNGS ON FIRE", "HUSSING TOO HARD", ... "HUSS GOD").
 - **Gates and Wins.** Each world has 4 Win gates (they're checkpoints too). Each gate pays out once per lap. Clearing the last gate finishes the lap and sends you to the next world if you've unlocked it.
-- **Chasers.** A low-poly creature spawns behind you and runs a bit slower than the speed expected for that section. If it catches you, you ragdoll, lose 15% of this run's Huss, and respawn at your last checkpoint. You can buy a Revive to keep your Huss. The first 150 studs are a safe zone.
+- **Starts easy, gets harder.** Built for ~10 year olds. The first stages are wide, slow and forgiving; new stage types unlock as you go and everything gets narrower, faster and trickier toward the end of the Moon (`Config.Difficulty`). You can't leave the course: walls and a ceiling keep you in, and stepping outside the lane sends you back to your checkpoint. Lost Huss to a fall? A Revive gives it back.
 - **Rebirth.** Costs 50K Huss (more each time). It resets your Huss and world progress, gives a permanent +0.5x Huss multiplier, and you keep your Wins, upgrades and trails.
 
 ### Worlds
@@ -39,7 +39,7 @@ rojo build -o huss-game.rbxlx   # first time: build a place file and open it in 
 rojo serve                      # then connect from the Rojo plugin in Studio
 ```
 
-Everything (obby stages, gates, coins, houses, chasers) is generated from code, so nothing has to be placed by hand. Place files (`*.rbxl` / `*.rbxlx`) are git-ignored.
+Everything (obby stages, gates, coins, houses) is generated from code, so nothing has to be placed by hand. Place files (`*.rbxl` / `*.rbxlx`) are git-ignored.
 
 ## One-time setup in Studio
 
@@ -75,7 +75,6 @@ Rojo maps `src/shared` → `ReplicatedStorage.Shared`, `src/server` → `ServerS
 | `WorldBuilder.luau` | procedural Huss Valley / Party Street / Moon (cliffs, pit, scenery) |
 | `World.luau` | shared world actions (teleport, notify) |
 | `ObstacleService.server.luau` | obby stages, checkpoints, coins, hazards; server-side hits and pickups |
-| `ChaserService.server.luau` | chasers, catch, respawn |
 | `Ragdoll.luau` | server-side ragdoll (Motor6D ↔ ball sockets) |
 | `PurchaseService.server.luau` | game passes, ProcessReceipt, Wins shop, trails |
 | `Guard.luau` | per-player cooldowns on client → server remotes |

@@ -3,7 +3,7 @@
 Roblox game built with Rojo. All code is Luau. You (Claude Code) write every script; the human playtests in Studio and reports errors from the Output window.
 
 ## The pitch
-Every Huss coin you grab gives you Huss (speed). The faster you go, the faster and louder you go "huss huss huss." Sprint down Huss Valley, outrun the things chasing you, reach new worlds, rebirth, go even faster. Dumb, loud, clippable.
+Every Huss coin you grab gives you Huss (speed). The faster you go, the faster and louder you go "huss huss huss." Hop through the Huss Valley obby, reach new worlds, rebirth, go even faster. Dumb, loud, clippable.
 
 Title for publishing: `[NEW] +1 Huss Every Step 🏃💨`
 
@@ -35,10 +35,12 @@ Title for publishing: `[NEW] +1 Huss Every Step 🏃💨`
 3. **The Moon**: low gravity, huss echoes.
 Each world is a longer track with Win gates spaced along it. Thresholds and rewards live in `Config.luau`.
 
-## Chasers
-- Low-poly creatures spawn behind the player and chase at a speed slightly below the player's expected speed for that section.
-- If caught: player **ragdolls** (trend!), loses a % of current-run Huss (not saved stats), respawns at their last checkpoint.
-- Keep chaser AI simple: move toward player along the road axis.
+## Difficulty (audience: ~10 year olds)
+- Difficulty ramps from 0 (first stage of Huss Valley) to 1 (end of the Moon); each world is a third, rising along its length.
+- The first 3 stages are always gentle (wide platform hops, coins, a hurdle). Stage types unlock one by one as difficulty rises (`Config.Difficulty.Unlock`); lasers and conveyors don't show up until The Party Street.
+- Easy stages are wider, longer, slower and more forgiving: smaller gaps, wide tightropes, slow movers, fewer red tiles, tiles that wait longer before falling, one fake door at most.
+- No chasers: the obby is the challenge.
+- You can't leave the lane: tall invisible walls and a ceiling, and the server sends anyone outside the lane back to their checkpoint.
 
 ## Stats (leaderstats)
 - `Huss` (current speed stat)
@@ -54,9 +56,9 @@ Game passes:
 Developer products (repeatable):
 - **+1,000 Huss** instant boost
 - **Skip to next world**
-- **Revive** (when caught, keep your Huss)
+- **Revive** (get back the Huss you just lost to a fall or knockdown)
 
-Prompt purchases at natural moments: after getting caught, near a locked world gate, on milestone popups. Never block core play.
+Prompt purchases at natural moments: near a locked world gate, on milestone popups. Never block core play.
 
 ## Technical rules (must follow)
 - **Server authoritative.** Huss is incremented ONLY on the server. The server checks every coin pickup (and every obstacle hit) from where the player crossed it. The client never sends "give me Huss."
@@ -74,7 +76,6 @@ src/
     HussService.server.luau      -- movement check, +1 Huss ticks, speed curve
     DataService.server.luau      -- load/save, session handling
     PurchaseService.server.luau  -- game passes, ProcessReceipt
-    ChaserService.server.luau    -- spawning + chase + catch/ragdoll
     WorldService.server.luau     -- gates, Wins, world unlocks, rebirth
   client/
     HussFX.client.luau           -- huss sound cadence, FOV, particles, +1 popups
@@ -90,7 +91,7 @@ Worlds/tracks can be generated procedurally from code (low-poly parts: road segm
 1. Rojo project + leaderstats + server-side +1 Huss on movement + speed curve. **Playtest.**
 2. Huss sound/FOV/particles/+1 popups. **Playtest. This must feel funny before moving on.**
 3. Procedural Huss Valley track + Win gates + saving.
-4. Chasers + ragdoll on catch.
+4. Obstacles + ragdoll on hits.
 5. Rebirth + worlds 2–3.
 6. Shop UI + game passes + dev products.
 7. Polish: milestone popups, trails, thumbnails/icons (human handles).

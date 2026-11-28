@@ -101,7 +101,6 @@ local function buildBase(world: number, def: Config.WorldDef, theme: Theme, fold
 	local o = Tracks.origin(world)
 	local startZ = o.Z + T.SpawnAreaLength
 	local endZ = o.Z - def.Length - 250
-	local total = startZ - endZ
 
 	-- Cliffs on both sides, the pit in the lane. ObstacleService builds the
 	-- platforms over it; only the spawn area is solid ground here.
@@ -136,18 +135,40 @@ local function buildBase(world: number, def: Config.WorldDef, theme: Theme, fold
 		Material = theme.RoadMaterial,
 	}, folder)
 
-	-- Invisible walls on all four sides.
-	local midZ = (startZ + endZ) / 2
-	for _, side in { -1, 1 } do
+	-- Invisible walls on all four sides keep you off the grass. Tall and thick so
+	-- launch pads and ragdoll flings can't get over or through them.
+	local wallH, wallT = 400, 8
+	-- Parts max out at 2048 studs, so the long walls go in segments like the ground.
+	local wz = startZ + wallT
+	local stopZ = endZ - wallT
+	while wz > stopZ do
+		local len = math.min(SEGMENT, wz - stopZ)
+		local zc = wz - len / 2
+		for _, side in { -1, 1 } do
+			part({
+				Name = "Wall",
+				Size = Vector3.new(wallT, wallH, len),
+				CFrame = CFrame.new(o.X + side * (T.PlayWidth / 2 + wallT / 2), wallH / 2 - 30, zc),
+				Transparency = 1,
+			}, folder)
+		end
+		-- A ceiling, so nothing flies out over the top.
+		part({
+			Name = "Ceiling",
+			Size = Vector3.new(T.PlayWidth + wallT * 2, wallT, len),
+			CFrame = CFrame.new(o.X, wallH - 30 + wallT / 2, zc),
+			Transparency = 1,
+		}, folder)
+		wz -= len
+	end
+	for _, ez in { startZ + wallT / 2, endZ - wallT / 2 } do
 		part({
 			Name = "Wall",
-			Size = Vector3.new(2, 120, total),
-			CFrame = CFrame.new(o.X + side * (T.PlayWidth / 2 + 1), 55, midZ),
+			Size = Vector3.new(T.PlayWidth + wallT * 2, wallH, wallT),
+			CFrame = CFrame.new(o.X, wallH / 2 - 30, ez),
 			Transparency = 1,
 		}, folder)
 	end
-	part({ Name = "Wall", Size = Vector3.new(T.PlayWidth + 4, 120, 2), CFrame = CFrame.new(o.X, 55, startZ + 1), Transparency = 1 }, folder)
-	part({ Name = "Wall", Size = Vector3.new(T.PlayWidth + 4, 120, 2), CFrame = CFrame.new(o.X, 55, endZ - 1), Transparency = 1 }, folder)
 
 
 	-- Start line + title arch.
