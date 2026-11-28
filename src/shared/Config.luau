@@ -83,8 +83,8 @@ Config.Milestones = {
 
 --------------------------------------------------------------------------------
 -- Worlds. Each is a straight track along -Z. Gates award Wins once per lap.
--- Section i = the stretch leading up to Gates[i]. Chasers in that section run at
--- speedForHuss(ExpectedHuss) * Chasers.SpeedFactor.
+-- Section i = the stretch leading up to Gates[i]. ExpectedHuss sizes the course
+-- for that section (platform lengths, coin values).
 --------------------------------------------------------------------------------
 Config.Track = {
 	WorldSpacing = 4000, -- studs between world origins along X
@@ -92,7 +92,7 @@ Config.Track = {
 	PlayWidth = 60, -- invisible walls keep you in this lane (obstacles span all of it)
 	GroundWidth = 320, -- scenery width
 	SpawnAreaLength = 120, -- grass behind the start line
-	SafeZone = 150, -- no chasers in the first N studs (AFK-safe)
+	SafeZone = 150, -- warm-up runway before the first stage
 	MarkerEvery = 250,
 }
 
@@ -107,7 +107,9 @@ Config.Obby = {
 	-- Safe Huss for gap sizing = max(world UnlockHuss * a, section ExpectedHuss * b).
 	SafeUnlockFraction = 0.5,
 	SafeSectionFraction = 0.25,
-	GapFraction = 0.5, -- biggest gap = this x jump distance at the safe speed
+	-- Biggest gap = this x jump distance at the safe speed, easy -> hard.
+	GapFractionEasy = 0.28,
+	GapFractionHard = 0.5,
 	MinGap = 3,
 	MaxGap = 70,
 	PitTop = -14, -- top of the lava / void
@@ -123,6 +125,27 @@ Config.Obby = {
 	StageRoomMax = 500,
 	-- Hitting these sends you back to your checkpoint (others just knock you down).
 	Deadly = { Laser = true, Spinner = true, KillRow = true } :: { [string]: boolean },
+	-- Standing this far outside the lane (on the grass) sends you back to your checkpoint.
+	OutOfBoundsSlack = 2,
+}
+
+--------------------------------------------------------------------------------
+-- Difficulty: 0 at the first stage of Huss Valley, 1 at the end of the Moon
+-- (each world covers a third, rising along its length). Every stage reads it to
+-- pick how wide, slow and forgiving to be. Built for ~10 year olds: the start
+-- should be easy for a little kid.
+--------------------------------------------------------------------------------
+Config.Difficulty = {
+	-- A stage type only shows up once difficulty reaches this.
+	Unlock = {
+		Coins = 0, Hurdle = 0, PlatformHop = 0, Boost = 0.02, LaunchGap = 0.04,
+		TrussWall = 0.07, Wall = 0.09, Tightrope = 0.12, Peels = 0.14, MovingPlatforms = 0.17,
+		FallingTiles = 0.2, Limbo = 0.23, Mover = 0.25, KillTiles = 0.28, HurdleRun = 0.31,
+		Doors = 0.34, SlideWall = 0.38, Wrecking = 0.4, Sweeper = 0.44, Conveyor = 0.5, Laser = 0.55,
+	} :: { [string]: number },
+	-- The first few stages of the game are always one of these.
+	WarmupStages = 3,
+	Warmup = { "PlatformHop", "Coins", "Hurdle" },
 }
 
 export type GateDef ={ Distance: number, Wins: number, ExpectedHuss: number }
@@ -174,21 +197,6 @@ Config.Worlds = {
 } :: { WorldDef }
 
 Config.MoonGravityScale = 0.3
-
---------------------------------------------------------------------------------
--- Chasers
---------------------------------------------------------------------------------
-Config.Chasers = {
-	SpeedFactor = 0.8, -- vs expected speed for the section (obby stages slow you down)
-	MinSpeed = 13,
-	SpawnBehind = 90, -- studs behind the player
-	DespawnBehind = 450, -- give up when this far behind
-	RespawnCooldown = 5, -- seconds before a new chaser spawns
-	CatchDistance = 6,
-	HussLossPercent = 0.15, -- of current-run Huss when caught
-	RagdollTime = 3,
-	ReviveWindow = 12, -- seconds the Revive offer stays up
-}
 
 --------------------------------------------------------------------------------
 -- Coins: the only way to earn Huss while running. The server checks every pickup.

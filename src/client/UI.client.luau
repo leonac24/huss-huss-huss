@@ -494,7 +494,7 @@ renderers.Shop = function()
 		local products = {
 			{ "Huss1000", "💨 +1,000 Huss", "Instant boost" },
 			{ "SkipWorld", "🚀 Skip World", "Jump to the next world" },
-			{ "Revive", "❤️ Revive", "Use right after you get caught" },
+			{ "Revive", "❤️ Revive", "Get back the Huss you just lost" },
 		}
 		for i, pdef in products do
 			local name = pdef[1]

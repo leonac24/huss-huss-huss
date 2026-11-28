@@ -256,7 +256,7 @@ local productHandlers: { [string]: (Player) -> () } = {
 		local p = PlayerData.get(player)
 		if run and p and run.lastLoss > 0 then
 			PlayerData.setHuss(player, p.Huss + run.lastLoss)
-			World.notify(player, "REVIVED! Kept your " .. Format.number(run.lastLoss) .. " Huss", "unlock")
+			World.notify(player, "REVIVED! Got back your " .. Format.number(run.lastLoss) .. " Huss", "unlock")
 			run.lastLoss = 0
 		else
 			PlayerData.addHuss(player, Config.ProductEffects.HussBoost)

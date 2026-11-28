@@ -55,7 +55,18 @@ type Ctx = {
 	airtime: number,
 	room: number, -- studs available before the next gate
 	color: Color3, -- this stage's platform color
+	diff: number, -- 0 = first stage of the game (little-kid easy), 1 = end of the Moon
 }
+
+-- Blend from the easy value to the hard value by difficulty.
+local function ease(c: Ctx, easy: number, hard: number): number
+	return easy + (hard - easy) * c.diff
+end
+
+-- Moving hazards run slower when it's easy (up to ~1.9x the period).
+local function slow(c: Ctx): number
+	return ease(c, 1.9, 1)
+end
 
 local byWorld: { [number]: { Obstacle } } = {}
 
@@ -157,19 +168,29 @@ local function buildWorld(world: number, folder: Folder): { Obstacle }
 		return false
 	end
 
-	local function pick(): string
+	local unlock = Config.Difficulty.Unlock
+	local function unlocked(kind: string, diff: number): boolean
+		return diff >= (unlock[kind] or 0)
+	end
+
+	-- Weighted pick among the stage types unlocked at this difficulty.
+	local function pick(diff: number): string
 		local total = 0
-		for _, w in mix do
-			total += w
+		for kind, w in mix do
+			if unlocked(kind, diff) then
+				total += w
+			end
 		end
 		local r = rng:NextNumber() * total
 		for kind, w in mix do
-			r -= w
-			if r <= 0 then
-				return kind
+			if unlocked(kind, diff) then
+				r -= w
+				if r <= 0 then
+					return kind
+				end
 			end
 		end
-		return "Hurdle"
+		return "PlatformHop"
 	end
 
 	----------------------------------------------------------------------------
@@ -312,9 +333,10 @@ local function buildWorld(world: number, folder: Folder): { Obstacle }
 		return (OC.HurdleRunCount - 1) * gap + 4
 	end
 
-	builders.Wall = function(d: number, _c: Ctx): number
+	builders.Wall = function(d: number, c: Ctx): number
 		local ob = obstacle("Wall", d)
-		local gapHalf = OC.WallGap / 2
+		ob.size = ease(c, 24, OC.WallGap) -- gap width
+		local gapHalf = ob.size / 2
 		ob.x = rng:NextNumber(-HALF + gapHalf + 1, HALF - gapHalf - 1)
 		table.insert(list, ob)
 		local wh = OC.WallHeight
@@ -340,11 +362,12 @@ local function buildWorld(world: number, folder: Folder): { Obstacle }
 		return 4
 	end
 
-	builders.SlideWall = function(d: number, _c: Ctx): number
+	builders.SlideWall = function(d: number, c: Ctx): number
 		local ob = obstacle("SlideWall", d)
-		local gapHalf = OC.WallGap / 2
+		ob.size = ease(c, 20, OC.WallGap) -- gap width
+		local gapHalf = ob.size / 2
 		ob.amp = HALF - gapHalf - 1
-		ob.period = rng:NextNumber(OC.SlideWallPeriodMin, OC.SlideWallPeriodMax)
+		ob.period = rng:NextNumber(OC.SlideWallPeriodMin, OC.SlideWallPeriodMax) * slow(c)
 		ob.phase = rng:NextNumber(0, math.pi * 2)
 		table.insert(list, ob)
 		local wh = OC.WallHeight
@@ -374,11 +397,11 @@ local function buildWorld(world: number, folder: Folder): { Obstacle }
 		return 4
 	end
 
-	builders.Mover = function(d: number, _c: Ctx): number
+	builders.Mover = function(d: number, c: Ctx): number
 		local ob = obstacle("Mover", d)
 		local ms = OC.MoverSize
 		ob.amp = HALF - ms.X / 2
-		ob.period = rng:NextNumber(OC.MoverPeriodMin, OC.MoverPeriodMax)
+		ob.period = rng:NextNumber(OC.MoverPeriodMin, OC.MoverPeriodMax) * slow(c)
 		ob.phase = rng:NextNumber(0, math.pi * 2)
 		table.insert(list, ob)
 		local attrs = { Amp = ob.amp, Period = ob.period, Phase = ob.phase }
@@ -406,13 +429,13 @@ local function buildWorld(world: number, folder: Folder): { Obstacle }
 		return 4
 	end
 
-	builders.Wrecking = function(d: number, _c: Ctx): number
+	builders.Wrecking = function(d: number, c: Ctx): number
 		local ob = obstacle("Wrecking", d)
 		local size = OC.WreckingBallSize
 		ob.size = size
 		ob.amp = HALF - 2
 		ob.y = 40 -- pivot height
-		ob.period = rng:NextNumber(OC.MoverPeriodMin + 0.6, OC.MoverPeriodMax + 0.8)
+		ob.period = rng:NextNumber(OC.MoverPeriodMin + 0.6, OC.MoverPeriodMax + 0.8) * slow(c)
 		ob.phase = rng:NextNumber(0, math.pi * 2)
 		table.insert(list, ob)
 		local length = ob.y - size / 2 - 0.3
@@ -442,11 +465,11 @@ local function buildWorld(world: number, folder: Folder): { Obstacle }
 	end
 
 	-- One or two spinning bars centered on line d. Used by the Sweeper stage.
-	local function spinnerAt(d: number): number
-		local double = rng:NextNumber() < 0.4
+	local function spinnerAt(d: number, c: Ctx): number
+		local double = c.diff > 0.6 and rng:NextNumber() < 0.5
 		local hubs = if double then { -HALF / 2, HALF / 2 } else { 0 }
 		local armLength = if double then HALF / 2 - 0.5 else HALF - 1
-		local period = rng:NextNumber(OC.SpinnerPeriodMin, OC.SpinnerPeriodMax)
+		local period = rng:NextNumber(OC.SpinnerPeriodMin, OC.SpinnerPeriodMax) * slow(c)
 		local phase = rng:NextNumber(0, math.pi * 2)
 		local h = OC.SpinnerHeight
 		for i, hx in hubs do
@@ -488,13 +511,14 @@ local function buildWorld(world: number, folder: Folder): { Obstacle }
 		return armLength + 2
 	end
 
-	builders.Laser = function(d: number, _c: Ctx): number
+	builders.Laser = function(d: number, c: Ctx): number
 		local ob = obstacle("Laser", d)
-		ob.period = rng:NextNumber(OC.LaserPeriodMin, OC.LaserPeriodMax)
+		ob.period = rng:NextNumber(OC.LaserPeriodMin, OC.LaserPeriodMax) * slow(c)
 		ob.phase = rng:NextNumber(0, 1)
+		ob.size = ease(c, 0.3, OC.LaserDuty) -- fraction of the time the beams are on
 		table.insert(list, ob)
 		sidePosts(d, OC.LaserHeight + 1, Color3.fromRGB(50, 50, 60))
-		local attrs = { Period = ob.period, Phase = ob.phase, Duty = OC.LaserDuty, Warn = OC.LaserWarn }
+		local attrs = { Period = ob.period, Phase = ob.phase, Duty = ob.size, Warn = OC.LaserWarn * slow(c) }
 		for _, y in { 1, 3.5, 6 } do
 			local beam = part({
 				Name = "Laser",
@@ -519,11 +543,11 @@ local function buildWorld(world: number, folder: Folder): { Obstacle }
 		return 4
 	end
 
-	builders.Limbo = function(d: number, _c: Ctx): number
+	builders.Limbo = function(d: number, c: Ctx): number
 		local ob = obstacle("Limbo", d)
 		ob.y = (OC.LimboLow + OC.LimboHigh) / 2
 		ob.size = (OC.LimboHigh - OC.LimboLow) / 2
-		ob.period = rng:NextNumber(OC.LimboPeriodMin, OC.LimboPeriodMax)
+		ob.period = rng:NextNumber(OC.LimboPeriodMin, OC.LimboPeriodMax) * slow(c)
 		ob.phase = rng:NextNumber(0, math.pi * 2)
 		table.insert(list, ob)
 		sidePosts(d, OC.LimboHigh + 2, colors.Accent, Enum.Material.Neon)
@@ -540,8 +564,8 @@ local function buildWorld(world: number, folder: Folder): { Obstacle }
 		return 4
 	end
 
-	builders.Peels = function(d: number, _c: Ctx): number
-		local n = rng:NextInteger(OC.PeelCountMin, OC.PeelCountMax)
+	builders.Peels = function(d: number, c: Ctx): number
+		local n = math.floor(ease(c, OC.PeelCountMin - 1, OC.PeelCountMax) + 0.5)
 		local placed: { Vector2 } = {}
 		local tries = 0
 		while #placed < n and tries < 60 do
@@ -686,20 +710,21 @@ local function buildWorld(world: number, folder: Folder): { Obstacle }
 	end
 
 	builders.PlatformHop = function(d: number, c: Ctx): number
-		local n = rng:NextInteger(OC.HopCountMin, OC.HopCountMax)
+		local n = math.floor(ease(c, 3, OC.HopCountMax) + rng:NextNumber(0, 1))
 		local cur = d
 		local x, y, w = 0, 0, HALF * 2
 		for _ = 1, n do
 			local gap = rng:NextNumber(0.55, 1) * c.gapMax
-			local len = math.clamp(c.jump * rng:NextNumber(0.35, 0.6), 6, 90)
+			-- Long, wide platforms early; short narrow ones later.
+			local len = math.clamp(c.jump * rng:NextNumber(ease(c, 0.6, 0.35), ease(c, 0.9, 0.6)), ease(c, 12, 6), 90)
 			if cur + gap + len + c.gapMax - d > c.room then
 				break
 			end
-			local nw = rng:NextNumber(7, 14)
+			local nw = rng:NextNumber(ease(c, 16, 7), ease(c, 22, 14))
 			-- Shift sideways but keep overlapping the last one, so only the forward gap matters.
 			local shift = math.min((w + nw) / 2 - 1, 16)
 			x = math.clamp(x + rng:NextNumber(-shift, shift), -HALF + nw / 2, HALF - nw / 2)
-			y = math.clamp(y + rng:NextNumber(-2, 2.5), 0, 5)
+			y = math.clamp(y + rng:NextNumber(-2, 2.5) * c.diff, 0, 5)
 			floor(cur + gap, cur + gap + len, x, nw, y, c.color)
 			coin(cur + gap + len / 2, x, y + CC.Height, false)
 			if rng:NextNumber() < 0.5 then
@@ -712,9 +737,10 @@ local function buildWorld(world: number, folder: Folder): { Obstacle }
 	end
 
 	builders.Tightrope = function(d: number, c: Ctx): number
-		local bw = math.clamp(c.speed / 25, 2, 6)
+		local bw = math.clamp(math.max(c.speed / 25, ease(c, 7, 2.5)), 2, 8)
 		local segLen = math.clamp(c.jump * 0.7, 14, 90)
-		local n = math.max(1, math.min(OC.BeamSegments, math.floor((c.room - 10) / segLen)))
+		local segments = math.floor(ease(c, 2, OC.BeamSegments) + 0.5)
+		local n = math.max(1, math.min(segments, math.floor((c.room - 10) / segLen)))
 		local side = if rng:NextNumber() < 0.5 then -1 else 1
 		local last = Vector3.new(o.X + rng:NextNumber(-6, 6), -0.5, z(d))
 		for i = 1, n do
@@ -742,25 +768,25 @@ local function buildWorld(world: number, folder: Folder): { Obstacle }
 
 	builders.MovingPlatforms = function(d: number, c: Ctx): number
 		local cur = d
-		for _ = 1, OC.MovingCount do
+		for _ = 1, math.floor(ease(c, 2, OC.MovingCount) + 0.5) do
 			local gap = rng:NextNumber(0.45, 0.8) * c.gapMax
-			local len = math.clamp(c.jump * 0.45, 8, 70)
+			local len = math.clamp(c.jump * ease(c, 0.7, 0.45), ease(c, 14, 8), 70)
 			if cur + gap + len + c.gapMax - d > c.room then
 				break
 			end
-			local width = 12
+			local width = ease(c, 18, 12)
 			local vertical = rng:NextNumber() < 0.3
 			local x = if vertical then rng:NextNumber(-HALF + width / 2, HALF - width / 2) else 0
 			local y = if vertical then 2.5 else 0
 			local p = floor(cur + gap, cur + gap + len, x, width, y, c.color, Enum.Material.Neon)
 			p.Name = "MovingPlatform"
 			if vertical then
-				animate(p, "Bob", world, { Amp = 2.5, Period = rng:NextNumber(2.4, 3.6), Phase = rng:NextNumber(0, math.pi * 2), Carry = true })
+				animate(p, "Bob", world, { Amp = 2.5, Period = rng:NextNumber(2.4, 3.6) * slow(c), Phase = rng:NextNumber(0, math.pi * 2), Carry = true })
 				label(p, "↕", Enum.NormalId.Top, Color3.fromRGB(30, 30, 30))
 			else
 				animate(p, "Slide", world, {
-					Amp = HALF - width / 2 - 1,
-					Period = rng:NextNumber(2.8, 4.5),
+					Amp = ease(c, 12, HALF - width / 2 - 1),
+					Period = rng:NextNumber(2.8, 4.5) * slow(c),
 					Phase = rng:NextNumber(0, math.pi * 2),
 					Carry = true,
 				})
@@ -773,7 +799,7 @@ local function buildWorld(world: number, folder: Folder): { Obstacle }
 
 	builders.FallingTiles = function(d: number, c: Ctx): number
 		local rowLen = math.clamp(c.jump * 0.3, 6, 50)
-		local rows = math.max(2, math.min(OC.FallingRows, math.floor(c.room / (rowLen + 1.5))))
+		local rows = math.max(2, math.min(math.floor(ease(c, 3, OC.FallingRows) + 0.5), math.floor(c.room / (rowLen + 1.5))))
 		local cols = 3
 		local colW = HALF * 2 / cols
 		local cur = d + 1.5
@@ -784,7 +810,7 @@ local function buildWorld(world: number, folder: Folder): { Obstacle }
 				tile.Name = "FallingTile"
 				tile.Transparency = 0.15
 				tile.CanTouch = true
-				tile:SetAttribute("Delay", OC.FallingDelay)
+				tile:SetAttribute("Delay", ease(c, 1, OC.FallingDelay))
 				tile:SetAttribute("Respawn", OC.FallingRespawn)
 				CollectionService:AddTag(tile, "FallingTile")
 			end
@@ -801,7 +827,7 @@ local function buildWorld(world: number, folder: Folder): { Obstacle }
 		local cols = OC.KillColumns
 		local colW = HALF * 2 / cols
 		local rowLen = math.clamp(c.speed * 0.12, 6, 40)
-		local rows = math.clamp(math.floor(c.jump * 1.5 / rowLen), 4, 10)
+		local rows = math.clamp(math.floor(c.jump * 1.5 / rowLen), 4, math.floor(ease(c, 5, 10)))
 		rows = math.max(2, math.min(rows, math.floor(c.room / rowLen)))
 		local path = rng:NextInteger(1, cols)
 		for r = 0, rows - 1 do
@@ -810,7 +836,7 @@ local function buildWorld(world: number, folder: Folder): { Obstacle }
 			local mask: { boolean } = {}
 			local anyRed = false
 			for col = 1, cols do
-				mask[col] = col ~= path and rng:NextNumber() < 0.6
+				mask[col] = col ~= path and rng:NextNumber() < ease(c, 0.3, 0.6)
 				anyRed = anyRed or mask[col]
 			end
 			if not anyRed then
@@ -853,16 +879,16 @@ local function buildWorld(world: number, folder: Folder): { Obstacle }
 			CanCollide = true,
 			CanQuery = true,
 		}, folder)
-		spinnerAt(center)
+		spinnerAt(center, c)
 		return r * 2 - 12
 	end
 
 	builders.Conveyor = function(d: number, c: Ctx): number
-		local cw = 10
+		local cw = ease(c, 14, 10)
 		local x = rng:NextNumber(-HALF + cw / 2 + 4, HALF - cw / 2 - 4)
 		local segLen = math.clamp(c.jump * 0.5, 16, 100)
 		local n = math.max(1, math.min(OC.ConveyorSegments, math.floor(c.room / segLen)))
-		local push = math.clamp(c.speed * OC.ConveyorSpeedFraction, 8, 70)
+		local push = math.clamp(c.speed * ease(c, 0.1, OC.ConveyorSpeedFraction), 6, 70)
 		local dir = if rng:NextNumber() < 0.5 then -1 else 1
 		for i = 0, n - 1 do
 			local belt = floor(d + i * segLen, d + (i + 1) * segLen, x, cw, 0, Color3.fromRGB(70, 70, 80), Enum.Material.DiamondPlate)
@@ -912,7 +938,7 @@ local function buildWorld(world: number, folder: Folder): { Obstacle }
 		local laneW = (HALF * 2 - 2 * (n - 1)) / n
 		local wh = 14
 		local laneLen = math.clamp(c.jump * 0.5, 20, 60)
-		local fakes = if theme == "Valley" then 1 else n - 1
+		local fakes = if c.diff < 0.6 then 1 else n - 1
 		-- Shuffle to pick which lanes are fake.
 		local order = {}
 		for i = 1, n do
@@ -996,7 +1022,7 @@ local function buildWorld(world: number, folder: Folder): { Obstacle }
 		label(p, "YEET ⬆", Enum.NormalId.Top, Color3.fromRGB(20, 20, 20))
 		-- Low gravity = longer flight; scale the earth airtime by the same ratio as a jump.
 		local flight = OC.LaunchAirtime * c.airtime / (2 * Config.Obby.JumpVelocity / 196.2)
-		local gap = math.clamp(flight * c.safeSpeed * 0.6, 20, 400)
+		local gap = math.clamp(flight * c.safeSpeed * ease(c, 0.4, 0.6), 16, 400)
 		-- A column of coins mid-air; you'll fly through one of them.
 		local mid = d + 10 + gap / 2
 		for _, y in { 8, 14, 20 } do
@@ -1007,9 +1033,13 @@ local function buildWorld(world: number, folder: Folder): { Obstacle }
 	end
 
 	-- Some movers swap for a wrecking ball (disco ball at the party, asteroid on the moon).
-	local function chooseKind(): string
-		local kind = pick()
-		if kind == "Mover" and rng:NextNumber() < 0.4 then
+	local function chooseKind(stage: number, diff: number): string
+		local D = Config.Difficulty
+		if stage <= D.WarmupStages then
+			return D.Warmup[rng:NextInteger(1, #D.Warmup)]
+		end
+		local kind = pick(diff)
+		if kind == "Mover" and unlocked("Wrecking", diff) and rng:NextNumber() < 0.4 then
 			return "Wrecking"
 		end
 		return kind
@@ -1053,16 +1083,20 @@ local function buildWorld(world: number, folder: Folder): { Obstacle }
 		end
 
 		stage += 1
+		-- Each world is a third of the ramp, rising along its length.
+		local diff = math.clamp(((world - 1) + d / def.Length) / #Config.Worlds, 0, 1)
+		local gapFraction = Config.Obby.GapFractionEasy + (Config.Obby.GapFractionHard - Config.Obby.GapFractionEasy) * diff
 		local ctx: Ctx = {
+			diff = diff,
 			speed = speed,
 			jump = jump,
-			gapMax = math.clamp(Config.Obby.GapFraction * airtime * safeSpeed, Config.Obby.MinGap, Config.Obby.MaxGap),
+			gapMax = math.clamp(gapFraction * airtime * safeSpeed, Config.Obby.MinGap, Config.Obby.MaxGap),
 			safeSpeed = safeSpeed,
 			airtime = airtime,
 			room = room,
 			color = PALETTE[(stage - 1) % #PALETTE + 1],
 		}
-		local kind = chooseKind()
+		local kind = chooseKind(stage, diff)
 		local span = builders[kind](d, ctx)
 		if GROUND[kind] then
 			floor(d - 1, d + span + 1, 0, HALF * 2, 0, runwayColor)
@@ -1134,6 +1168,8 @@ local function trip(player: Player, run: PlayerData.Run, kind: string, humanoid:
 		loss = math.floor(p.Huss * OC.TripHussLoss)
 		if loss > 0 then
 			PlayerData.setHuss(player, p.Huss - loss)
+			run.lastLoss = loss -- the Revive product gives this back
+			run.lastLossTime = os.clock()
 		end
 	end
 	local fwd = math.clamp(humanoid.WalkSpeed * 0.6, 30, 140)
@@ -1236,10 +1272,10 @@ local function handle(player: Player, run: PlayerData.Run, humanoid: Humanoid, o
 	if kind == "Hurdle" then
 		hit = fy < OC.HurdleHeight - L
 	elseif kind == "Wall" then
-		hit = fy < OC.WallHeight and math.abs(x - ob.x) > OC.WallGap / 2 - 1 + L
+		hit = fy < OC.WallHeight and math.abs(x - ob.x) > ob.size / 2 - 1 + L
 	elseif kind == "SlideWall" then
 		local gx = Hazards.slide(ob.amp, ob.period, ob.phase, hazardTime(player))
-		hit = fy < OC.WallHeight and math.abs(x - gx) > OC.WallGap / 2 - 1 + L
+		hit = fy < OC.WallHeight and math.abs(x - gx) > ob.size / 2 - 1 + L
 	elseif kind == "Mover" then
 		local mx = Hazards.slide(ob.amp, ob.period, ob.phase, hazardTime(player))
 		local ms = OC.MoverSize
@@ -1265,8 +1301,8 @@ local function handle(player: Player, run: PlayerData.Run, humanoid: Humanoid, o
 		local t = hazardTime(player)
 		local g = 0.07
 		hit = fy < OC.LaserHeight
-			and Hazards.laserOn(ob.period, ob.phase, OC.LaserDuty, t - g)
-			and Hazards.laserOn(ob.period, ob.phase, OC.LaserDuty, t + g)
+			and Hazards.laserOn(ob.period, ob.phase, ob.size, t - g)
+			and Hazards.laserOn(ob.period, ob.phase, ob.size, t + g)
 	elseif kind == "Limbo" then
 		local c = ob.y + Hazards.bob(ob.size, ob.period, ob.phase, hazardTime(player))
 		local half = OC.LimboThickness / 2

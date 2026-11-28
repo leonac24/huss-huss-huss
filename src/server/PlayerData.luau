@@ -30,7 +30,7 @@ export type Run = {
 	respawn: CFrame?, -- where the next character spawns
 	lastDistance: number?, -- for gate crossing detection
 	caught: boolean,
-	lastLoss: number, -- Huss lost on the most recent catch (for Revive)
+	lastLoss: number, -- Huss lost on the most recent fall / knockdown (for Revive)
 	lastLossTime: number,
 	hussRemainder: number, -- fractional Huss from multipliers
 	passes: { [string]: boolean },

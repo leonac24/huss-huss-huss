@@ -1,5 +1,5 @@
 --!strict
--- World actions shared by WorldService, ChaserService and PurchaseService.
+-- World actions shared by WorldService, ObstacleService and PurchaseService.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 

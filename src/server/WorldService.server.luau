@@ -126,6 +126,9 @@ end
 
 local lastTick: { [Player]: number } = {}
 local ObstacleEvent = Remotes.event("ObstacleEvent")
+-- os.clock() of the last fall / out-of-bounds rescue, so one fall isn't counted
+-- again while the teleport replicates.
+local lastRescue: { [Player]: number } = {}
 
 -- Fell into the pit: small Huss loss, combo gone, back to the last checkpoint.
 local function fell(player: Player, run: PlayerData.Run)
@@ -137,6 +140,9 @@ local function fell(player: Player, run: PlayerData.Run)
 		loss = math.floor(p.Huss * Config.Obby.FallHussLoss)
 		if loss > 0 then
 			PlayerData.setHuss(player, p.Huss - loss)
+			-- The Revive product gives this back.
+			run.lastLoss = loss
+			run.lastLossTime = os.clock()
 		end
 	end
 	if not run.tripped then
@@ -159,12 +165,24 @@ RunService.Heartbeat:Connect(function()
 		lastTick[player] = now
 
 		local pos = root.Position
+		if now - (lastRescue[player] or 0) < 0.6 then
+			continue
+		end
 		if pos.Y < Config.Obby.FallY then
+			lastRescue[player] = now
 			fell(player, run)
 			continue
 		end
 		if Tracks.worldAt(pos) ~= run.world then
 			run.lastDistance = nil
+			continue
+		end
+		-- Somehow got onto the grass beside the course: straight back to the checkpoint.
+		if math.abs(pos.X - Tracks.origin(run.world).X) > Config.Track.PlayWidth / 2 + Config.Obby.OutOfBoundsSlack then
+			lastRescue[player] = now
+			run.lastDistance = nil
+			World.notify(player, "Stay on the course!", "error")
+			task.spawn(World.pivot, player, World.respawnCFrame(player))
 			continue
 		end
 
@@ -190,6 +208,7 @@ end)
 
 Players.PlayerRemoving:Connect(function(player)
 	lastTick[player] = nil
+	lastRescue[player] = nil
 end)
 
 --------------------------------------------------------------------------------
