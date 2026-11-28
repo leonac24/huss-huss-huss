@@ -5,6 +5,7 @@ local CollectionService = game:GetService("CollectionService")
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -132,7 +133,28 @@ Remotes.event("Ragdoll").OnClientEvent:Connect(function(fling: Vector3)
 	if typeof(fling) == "Vector3" then
 		root.AssemblyLinearVelocity = fling
 	end
-	root.AssemblyAngularVelocity = Vector3.new(math.random(-12, 12), math.random(-6, 6), math.random(-12, 12))
+	local spin = Config.Ragdoll.Spin
+	root.AssemblyAngularVelocity = Vector3.new(
+		(math.random() * 2 - 1) * spin,
+		(math.random() * 2 - 1) * spin * 0.5,
+		(math.random() * 2 - 1) * spin
+	)
+	-- After the initial hit, bleed off sliding and tumbling so the body settles.
+	local started = os.clock()
+	local conn: RBXScriptConnection
+	conn = RunService.Heartbeat:Connect(function(dt)
+		if not root.Parent or humanoid:GetState() ~= Enum.HumanoidStateType.Physics then
+			conn:Disconnect()
+			return
+		end
+		if os.clock() - started < Config.Ragdoll.SettleDelay then
+			return
+		end
+		local keep = Config.Ragdoll.SettleDamping ^ (dt * 60)
+		local v = root.AssemblyLinearVelocity
+		root.AssemblyLinearVelocity = Vector3.new(v.X * keep, v.Y, v.Z * keep)
+		root.AssemblyAngularVelocity *= keep
+	end)
 end)
 
 Remotes.event("Unragdoll").OnClientEvent:Connect(function()
