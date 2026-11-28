@@ -11,6 +11,11 @@ function Hazards.slide(amp: number, period: number, phase: number, t: number): n
 	return amp * math.sin(TAU * t / period + phase)
 end
 
+-- Velocity of slide/bob motion, so moving platforms carry you (d/dt of the above).
+function Hazards.slideVelocity(amp: number, period: number, phase: number, t: number): number
+	return amp * (TAU / period) * math.cos(TAU * t / period + phase)
+end
+
 -- Height of a wrecking ball hanging `length` below `pivotY`, swung `x` sideways.
 -- It rises toward the ends of the swing, so you can sneak under it there.
 function Hazards.pendulumY(x: number, pivotY: number, length: number): number

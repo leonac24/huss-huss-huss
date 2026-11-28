@@ -230,6 +230,11 @@ RunService.Heartbeat:Connect(function(dt)
 			removeChaser(player, 1)
 			continue
 		end
+		-- You respawned at a checkpoint behind it: it loses track of you.
+		if d < chaser.distance - 5 then
+			removeChaser(player, CC.RespawnCooldown)
+			continue
+		end
 
 		local speed = chaserSpeed(w, chaser.distance)
 		chaser.distance = math.min(chaser.distance + speed * dt, d)

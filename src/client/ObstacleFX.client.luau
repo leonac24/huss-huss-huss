@@ -51,6 +51,7 @@ type Hazard = {
 	-- lasers
 	duty: number,
 	warn: number,
+	carry: boolean, -- moving platform: set velocity so you ride along
 }
 local hazards: { [BasePart]: Hazard } = {}
 
@@ -60,6 +61,11 @@ local function addHazard(inst: Instance)
 	end
 	local anim = inst:GetAttribute("Anim")
 	if typeof(anim) ~= "string" then
+		return
+	end
+	if anim == "Conveyor" then
+		-- Static belt: its velocity shoves whoever stands on it.
+		inst.AssemblyLinearVelocity = Vector3.new(num(inst, "VelX", 0), 0, 0)
 		return
 	end
 	local base = inst.CFrame
@@ -85,6 +91,7 @@ local function addHazard(inst: Instance)
 		length = num(inst, "Length", 1),
 		duty = num(inst, "Duty", 0.5),
 		warn = num(inst, "Warn", 0.3),
+		carry = inst:GetAttribute("Carry") == true,
 	}
 end
 for _, inst in CollectionService:GetTagged("Hazard") do
@@ -108,6 +115,9 @@ local function updateHazard(h: Hazard, t: number)
 			cf *= CFrame.Angles(t * 6, 0, 0)
 		end
 		p.CFrame = cf
+		if h.carry then
+			p.AssemblyLinearVelocity = Vector3.new(Hazards.slideVelocity(h.amp, h.period, h.phase, t), 0, 0)
+		end
 	elseif anim == "SlideWallL" or anim == "SlideWallR" then
 		-- Each half stretches from the lane edge to the moving gap.
 		local g = Hazards.slide(h.amp, h.period, h.phase, t)
@@ -127,6 +137,9 @@ local function updateHazard(h: Hazard, t: number)
 		p.CFrame = CFrame.new(h.pivot) * CFrame.Angles(0, -a, 0) * h.localCF
 	elseif anim == "Bob" then
 		p.CFrame = h.base + Vector3.new(0, Hazards.bob(h.amp, h.period, h.phase, t), 0)
+		if h.carry then
+			p.AssemblyLinearVelocity = Vector3.new(0, Hazards.slideVelocity(h.amp, h.period, h.phase, t), 0)
+		end
 	elseif anim == "WreckingBall" or anim == "Rope" then
 		local x = Hazards.slide(h.amp, h.period, h.phase, t)
 		local ballPos = Vector3.new(h.centerX + x, Hazards.pendulumY(x, h.pivotY, h.length), h.base.Z)
@@ -150,6 +163,41 @@ local function updateHazard(h: Hazard, t: number)
 		end
 	end
 end
+
+--------------------------------------------------------------------------------
+-- Falling tiles: drop shortly after you step on them, come back later.
+-- Only on this client, so everyone gets their own fresh tiles.
+--------------------------------------------------------------------------------
+local fallingBusy: { [BasePart]: boolean } = {}
+
+local function addFallingTile(inst: Instance)
+	if not inst:IsA("BasePart") then
+		return
+	end
+	local tile = inst
+	local baseColor = tile.Color
+	local baseTransparency = tile.Transparency
+	tile.Touched:Connect(function(hit)
+		local character = player.Character
+		if fallingBusy[tile] or not character or not hit:IsDescendantOf(character) then
+			return
+		end
+		fallingBusy[tile] = true
+		tile.Color = Color3.fromRGB(255, 80, 80)
+		task.wait(num(tile, "Delay", 0.35))
+		tile.CanCollide = false
+		tile.Transparency = 0.85
+		task.wait(num(tile, "Respawn", 2.5))
+		tile.CanCollide = true
+		tile.Transparency = baseTransparency
+		tile.Color = baseColor
+		fallingBusy[tile] = nil
+	end)
+end
+for _, inst in CollectionService:GetTagged("FallingTile") do
+	addFallingTile(inst)
+end
+CollectionService:GetInstanceAddedSignal("FallingTile"):Connect(addFallingTile)
 
 --------------------------------------------------------------------------------
 -- Coins
@@ -310,6 +358,7 @@ local function bigText(position: UDim2, size: UDim2, color: Color3): (TextLabel,
 end
 
 local shout, shoutScale = bigText(UDim2.fromScale(0.5, 0.42), UDim2.fromOffset(520, 100), Color3.fromRGB(255, 80, 80))
+local stageLabel, stageScale = bigText(UDim2.new(0.5, 0, 0, 128), UDim2.fromOffset(260, 40), Color3.fromRGB(120, 255, 140))
 local comboLabel, comboScale = bigText(UDim2.new(0.5, 0, 1, -150), UDim2.fromOffset(300, 46), Color3.fromRGB(120, 255, 140))
 
 local shoutToken = 0
@@ -369,7 +418,21 @@ local TRIP_TEXT: { [string]: { string } } = {
 	Laser = { "ZAPPED", "CRISPY", "BZZZT", "SHOULD'VE WAITED" },
 	Limbo = { "HOW LOW?", "NOT LOW ENOUGH", "LIMBO'D", "FOREHEAD" },
 	Peel = { "BANANA'D", "SLIPPED!", "WHOOPS", "CLASSIC" },
+	KillRow = { "RED MEANS NO", "ZAPPED", "THAT WAS RED", "COLORBLIND?" },
 }
+
+local FALL_TEXT: { [string]: { string } } = {
+	Valley = { "TOO HOT", "LAVA'D", "SIZZLE", "FLOOR IS LAVA" },
+	Party = { "SPLASH!", "IN THE PUNCH", "PARTY FOUL", "SPLOOSH" },
+	Moon = { "LOST IN SPACE", "BYE BYE", "INTO THE VOID", "HOUSTON..." },
+}
+
+local function setStage(n: number)
+	stageLabel.Visible = n > 0
+	stageLabel.Text = "STAGE " .. n
+	stageScale.Scale = 1.5
+	TweenService:Create(stageScale, TweenInfo.new(0.3, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+end
 
 --------------------------------------------------------------------------------
 -- Server events
@@ -384,6 +447,18 @@ Remotes.event("ObstacleEvent").OnClientEvent:Connect(function(kind: any, a: any,
 	elseif kind == "reset" then
 		resetCoins()
 		setCombo(0)
+		setStage(0)
+	elseif kind == "checkpoint" and typeof(a) == "number" then
+		setStage(a)
+	elseif kind == "fell" then
+		setCombo(0)
+		local def = Config.Worlds[currentWorld()]
+		local options = FALL_TEXT[if def then def.Theme else "Valley"] or FALL_TEXT.Valley
+		local msg = options[math.random(1, #options)]
+		if typeof(a) == "number" and a > 0 then
+			msg ..= "\n-" .. Format.number(a) .. " huss"
+		end
+		showShout(msg, Color3.fromRGB(255, 140, 40), 1.2)
 	elseif kind == "clear" and typeof(a) == "number" then
 		setCombo(a)
 	elseif kind == "trip" then

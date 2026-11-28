@@ -96,7 +96,36 @@ Config.Track = {
 	MarkerEvery = 250,
 }
 
-export type GateDef = { Distance: number, Wins: number, ExpectedHuss: number }
+--------------------------------------------------------------------------------
+-- Obby. The lane is a pit (lava / punch / space); the course is stages of
+-- platforms over it with a checkpoint after every stage. Gaps are sized so they
+-- stay jumpable at a "safe" speed for the section, and platforms get longer the
+-- faster you're expected to be going.
+--------------------------------------------------------------------------------
+Config.Obby = {
+	JumpVelocity = 50, -- Humanoid default JumpPower
+	-- Safe Huss for gap sizing = max(world UnlockHuss * a, section ExpectedHuss * b).
+	SafeUnlockFraction = 0.5,
+	SafeSectionFraction = 0.25,
+	GapFraction = 0.5, -- biggest gap = this x jump distance at the safe speed
+	MinGap = 3,
+	MaxGap = 70,
+	PitTop = -14, -- top of the lava / void
+	FallY = -8, -- HumanoidRootPart below this = fell
+	FallHussLoss = 0.01, -- of Huss, per fall
+	-- Runway (safe ground with coins) after every stage.
+	RunwaySeconds = 0.9,
+	RunwayMin = 34,
+	RunwayMax = 320,
+	-- Don't start a stage unless this many jump-lengths fit before the next gate.
+	StageRoomJumps = 4,
+	StageRoomMin = 90,
+	StageRoomMax = 500,
+	-- Hitting these sends you back to your checkpoint (others just knock you down).
+	Deadly = { Laser = true, Spinner = true, KillRow = true } :: { [string]: boolean },
+}
+
+export type GateDef ={ Distance: number, Wins: number, ExpectedHuss: number }
 export type WorldDef = {
 	Name: string,
 	Theme: string,
@@ -150,7 +179,7 @@ Config.MoonGravityScale = 0.3
 -- Chasers
 --------------------------------------------------------------------------------
 Config.Chasers = {
-	SpeedFactor = 0.9, -- vs expected speed for the section
+	SpeedFactor = 0.8, -- vs expected speed for the section (obby stages slow you down)
 	MinSpeed = 13,
 	SpawnBehind = 90, -- studs behind the player
 	DespawnBehind = 450, -- give up when this far behind
@@ -184,9 +213,6 @@ Config.Coins = {
 -- Obstacles (server checks every hit; parts are visual only)
 --------------------------------------------------------------------------------
 Config.Obstacles = {
-	-- Gap between obstacles = section speed * SecondsApart (at least MinSpacing studs).
-	SecondsApart = 2.0,
-	MinSpacing = 70,
 	GateClearance = 35, -- keep obstacles off the gates
 	Leniency = 0.6, -- studs of forgiveness on every hitbox
 
@@ -245,19 +271,41 @@ Config.Obstacles = {
 	ComboCoinBonus = 0.1, -- +10% coin Huss per combo
 	ComboWinsBonus = 0.05, -- +5% gate Wins per combo
 
-	-- Weighted mix per world theme.
+	-- Obby stages over the pit.
+	HopCountMin = 4, -- Platform Hop: floating blocks
+	HopCountMax = 7,
+	BeamSegments = 4, -- Tightrope: zigzag beams
+	MovingCount = 4, -- Moving Platforms: slide sideways / bob up and down
+	FallingRows = 6, -- Falling Tiles: vanish after you step on them
+	FallingDelay = 0.35, -- seconds before a touched tile drops
+	FallingRespawn = 2.5,
+	KillColumns = 4, -- Kill Tiles: don't step on red
+	ConveyorSegments = 3, -- Conveyor: belts that shove you sideways off a narrow strip
+	ConveyorSpeedFraction = 0.25, -- of section speed
+	ClimbHeight = 16, -- Truss Wall
+	DoorCount = 3, -- Pick a Door: some floors are fake
+	LaunchAirtime = 1.07, -- seconds in the air off a launch pad (earth gravity)
+
+	-- Weighted mix per world theme. Ground kinds sit on a runway, the rest are
+	-- platforms over the pit.
 	Mix = {
 		Valley = {
-			Hurdle = 18, HurdleRun = 10, Wall = 10, SlideWall = 5, Mover = 10, Spinner = 8,
-			Peels = 12, Limbo = 6, Laser = 0, Coins = 12, JumpPad = 5, Boost = 4,
+			Hurdle = 8, HurdleRun = 5, Wall = 5, SlideWall = 3, Mover = 5, Peels = 6, Limbo = 3, Laser = 0,
+			Coins = 4, Boost = 3,
+			PlatformHop = 14, Tightrope = 8, MovingPlatforms = 8, FallingTiles = 6, KillTiles = 8,
+			Sweeper = 5, Conveyor = 4, TrussWall = 4, Doors = 4, LaunchGap = 5,
 		},
 		Party = {
-			Hurdle = 8, HurdleRun = 8, Wall = 8, SlideWall = 10, Mover = 12, Spinner = 10,
-			Peels = 10, Limbo = 10, Laser = 10, Coins = 8, JumpPad = 6, Boost = 6,
+			Hurdle = 3, HurdleRun = 4, Wall = 3, SlideWall = 5, Mover = 5, Peels = 5, Limbo = 5, Laser = 6,
+			Coins = 3, Boost = 3,
+			PlatformHop = 10, Tightrope = 7, MovingPlatforms = 9, FallingTiles = 8, KillTiles = 8,
+			Sweeper = 7, Conveyor = 6, TrussWall = 3, Doors = 5, LaunchGap = 5,
 		},
 		Moon = {
-			Hurdle = 8, HurdleRun = 10, Wall = 8, SlideWall = 10, Mover = 8, Spinner = 12,
-			Peels = 6, Limbo = 10, Laser = 14, Coins = 6, JumpPad = 10, Boost = 6,
+			Hurdle = 3, HurdleRun = 5, Wall = 3, SlideWall = 5, Mover = 4, Peels = 3, Limbo = 5, Laser = 8,
+			Coins = 3, Boost = 3,
+			PlatformHop = 12, Tightrope = 6, MovingPlatforms = 9, FallingTiles = 7, KillTiles = 6,
+			Sweeper = 8, Conveyor = 5, TrussWall = 2, Doors = 5, LaunchGap = 9,
 		},
 	} :: { [string]: { [string]: number } },
 }

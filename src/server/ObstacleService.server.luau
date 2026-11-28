@@ -20,6 +20,7 @@ local Tracks = require(Shared:WaitForChild("Tracks"))
 local Hazards = require(Shared:WaitForChild("Hazards"))
 local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
 local Ragdoll = require(script.Parent:WaitForChild("Ragdoll"))
+local World = require(script.Parent:WaitForChild("World"))
 
 local ObstacleEvent = Remotes.event("ObstacleEvent")
 local HussGained = Remotes.event("HussGained")
@@ -42,6 +43,18 @@ type Obstacle = {
 	size: number, -- spinner arm length / wrecking ball diameter / limbo bob amp
 	value: number, -- coin Huss
 	mega: boolean,
+	mask: { boolean }?, -- kill tile rows: which columns are deadly
+}
+
+-- What a stage builder needs to know about the section it's in.
+type Ctx = {
+	speed: number, -- expected speed here
+	jump: number, -- studs one jump covers at that speed
+	gapMax: number, -- biggest gap that's jumpable at the section's safe speed
+	safeSpeed: number,
+	airtime: number,
+	room: number, -- studs available before the next gate
+	color: Color3, -- this stage's platform color
 }
 
 local byWorld: { [number]: { Obstacle } } = {}
@@ -273,9 +286,9 @@ local function buildWorld(world: number, folder: Folder): { Obstacle }
 		end
 	end
 
-	local builders: { [string]: (number, number) -> number } = {}
+	local builders: { [string]: (number, Ctx) -> number } = {}
 
-	builders.Hurdle = function(d: number, _speed: number): number
+	builders.Hurdle = function(d: number, _c: Ctx): number
 		hurdle(d)
 		if rng:NextNumber() < 0.6 then
 			coinArc(d, rng:NextNumber(-HALF + 6, HALF - 6), 5)
@@ -283,8 +296,8 @@ local function buildWorld(world: number, folder: Folder): { Obstacle }
 		return 4
 	end
 
-	builders.HurdleRun = function(d: number, speed: number): number
-		local gap = math.max(OC.HurdleRunMinGap, speed * OC.HurdleRunSeconds)
+	builders.HurdleRun = function(d: number, c: Ctx): number
+		local gap = math.max(OC.HurdleRunMinGap, c.speed * OC.HurdleRunSeconds)
 		local x = rng:NextNumber(-HALF + 6, HALF - 6)
 		for i = 0, OC.HurdleRunCount - 1 do
 			hurdle(d + i * gap)
@@ -299,7 +312,7 @@ local function buildWorld(world: number, folder: Folder): { Obstacle }
 		return (OC.HurdleRunCount - 1) * gap + 4
 	end
 
-	builders.Wall = function(d: number, _speed: number): number
+	builders.Wall = function(d: number, _c: Ctx): number
 		local ob = obstacle("Wall", d)
 		local gapHalf = OC.WallGap / 2
 		ob.x = rng:NextNumber(-HALF + gapHalf + 1, HALF - gapHalf - 1)
@@ -327,7 +340,7 @@ local function buildWorld(world: number, folder: Folder): { Obstacle }
 		return 4
 	end
 
-	builders.SlideWall = function(d: number, _speed: number): number
+	builders.SlideWall = function(d: number, _c: Ctx): number
 		local ob = obstacle("SlideWall", d)
 		local gapHalf = OC.WallGap / 2
 		ob.amp = HALF - gapHalf - 1
@@ -361,7 +374,7 @@ local function buildWorld(world: number, folder: Folder): { Obstacle }
 		return 4
 	end
 
-	builders.Mover = function(d: number, _speed: number): number
+	builders.Mover = function(d: number, _c: Ctx): number
 		local ob = obstacle("Mover", d)
 		local ms = OC.MoverSize
 		ob.amp = HALF - ms.X / 2
@@ -393,7 +406,7 @@ local function buildWorld(world: number, folder: Folder): { Obstacle }
 		return 4
 	end
 
-	builders.Wrecking = function(d: number, _speed: number): number
+	builders.Wrecking = function(d: number, _c: Ctx): number
 		local ob = obstacle("Wrecking", d)
 		local size = OC.WreckingBallSize
 		ob.size = size
@@ -428,7 +441,8 @@ local function buildWorld(world: number, folder: Folder): { Obstacle }
 		return 4
 	end
 
-	builders.Spinner = function(d: number, _speed: number): number
+	-- One or two spinning bars centered on line d. Used by the Sweeper stage.
+	local function spinnerAt(d: number): number
 		local double = rng:NextNumber() < 0.4
 		local hubs = if double then { -HALF / 2, HALF / 2 } else { 0 }
 		local armLength = if double then HALF / 2 - 0.5 else HALF - 1
@@ -474,7 +488,7 @@ local function buildWorld(world: number, folder: Folder): { Obstacle }
 		return armLength + 2
 	end
 
-	builders.Laser = function(d: number, _speed: number): number
+	builders.Laser = function(d: number, _c: Ctx): number
 		local ob = obstacle("Laser", d)
 		ob.period = rng:NextNumber(OC.LaserPeriodMin, OC.LaserPeriodMax)
 		ob.phase = rng:NextNumber(0, 1)
@@ -505,7 +519,7 @@ local function buildWorld(world: number, folder: Folder): { Obstacle }
 		return 4
 	end
 
-	builders.Limbo = function(d: number, _speed: number): number
+	builders.Limbo = function(d: number, _c: Ctx): number
 		local ob = obstacle("Limbo", d)
 		ob.y = (OC.LimboLow + OC.LimboHigh) / 2
 		ob.size = (OC.LimboHigh - OC.LimboLow) / 2
@@ -526,7 +540,7 @@ local function buildWorld(world: number, folder: Folder): { Obstacle }
 		return 4
 	end
 
-	builders.Peels = function(d: number, _speed: number): number
+	builders.Peels = function(d: number, _c: Ctx): number
 		local n = rng:NextInteger(OC.PeelCountMin, OC.PeelCountMax)
 		local placed: { Vector2 } = {}
 		local tries = 0
@@ -582,12 +596,7 @@ local function buildWorld(world: number, folder: Folder): { Obstacle }
 		return ob
 	end
 
-	builders.JumpPad = function(d: number, _speed: number): number
-		pad("JumpPad", d)
-		return 8
-	end
-
-	builders.Boost = function(d: number, _speed: number): number
+	builders.Boost = function(d: number, _c: Ctx): number
 		local ob = pad("Boost", d)
 		-- A straight line of coins to cash in on the boost.
 		for i = 1, CC.PerRow + 2 do
@@ -596,10 +605,405 @@ local function buildWorld(world: number, folder: Folder): { Obstacle }
 		return 8
 	end
 
-	builders.Coins = function(d: number, _speed: number): number
+	builders.Coins = function(d: number, _c: Ctx): number
 		coinRow(d)
 		coinRow(d + CC.PerRow * CC.Spacing + 8)
 		return 2 * CC.PerRow * CC.Spacing + 8
+	end
+
+	----------------------------------------------------------------------------
+	-- Obby pieces. Floors are real, collidable parts; the pit is below.
+	----------------------------------------------------------------------------
+	local GROUND: { [string]: boolean } = {
+		Hurdle = true, HurdleRun = true, Wall = true, SlideWall = true, Mover = true, Wrecking = true,
+		Laser = true, Limbo = true, Peels = true, Boost = true, Coins = true, TrussWall = true,
+	}
+
+	-- A platform from d0 to d1 whose top is at y.
+	local function floor(d0: number, d1: number, x: number, width: number, y: number, color: Color3, material: Enum.Material?): Part
+		local len = math.max(d1 - d0, 0.5)
+		return part({
+			Name = "Floor",
+			Size = Vector3.new(width, 2, len),
+			CFrame = CFrame.new(o.X + x, y - 1, z(d0 + len / 2)),
+			Color = color,
+			Material = material or Enum.Material.SmoothPlastic,
+			CanCollide = true,
+			CanQuery = true,
+		}, folder)
+	end
+
+	local runwayColor = Color3.fromRGB(235, 235, 240)
+	local PALETTE = {
+		Color3.fromRGB(255, 70, 70),
+		Color3.fromRGB(255, 160, 40),
+		Color3.fromRGB(255, 220, 50),
+		Color3.fromRGB(80, 220, 100),
+		Color3.fromRGB(60, 160, 255),
+		Color3.fromRGB(170, 90, 255),
+	}
+
+	-- Safe ground with coins on it.
+	local function runway(d0: number, d1: number)
+		floor(d0, d1, 0, HALF * 2, 0, runwayColor)
+		local rowLen = (CC.PerRow - 1) * CC.Spacing
+		local rd = d0 + 10
+		while rd + rowLen < d1 - 10 do
+			if rng:NextNumber() < CC.RowChance then
+				coinRow(rd)
+			end
+			rd += math.max(CC.RowEvery, rowLen + 10)
+		end
+	end
+
+	local function checkpoint(d: number, stage: number)
+		local ob = obstacle("Checkpoint", d)
+		ob.value = stage
+		table.insert(list, ob)
+		part({
+			Name = "Checkpoint",
+			Size = Vector3.new(HALF * 2, 0.1, 3),
+			CFrame = CFrame.new(o.X, 0.05, z(d + 1.5)),
+			Color = Color3.fromRGB(80, 255, 120),
+			Material = Enum.Material.Neon,
+		}, folder)
+		part({ Size = Vector3.new(0.5, 9, 0.5), CFrame = CFrame.new(o.X + HALF - 2, 4.5, z(d + 1.5)), Color = Color3.new(1, 1, 1) }, folder)
+		local flag = part({
+			Size = Vector3.new(7, 3, 0.3),
+			CFrame = CFrame.new(o.X + HALF - 5.75, 7.5, z(d + 1.5)),
+			Color = Color3.fromRGB(80, 255, 120),
+		}, folder)
+		label(flag, "STAGE " .. stage, Enum.NormalId.Back, Color3.fromRGB(20, 60, 20))
+	end
+
+	local function stageSign(d: number, text: string, color: Color3?)
+		local sign = part({
+			Size = Vector3.new(12, 2.4, 0.4),
+			CFrame = CFrame.new(o.X - HALF + 7, 6, z(d - 3)),
+			Color = color or Color3.fromRGB(40, 40, 50),
+		}, folder)
+		label(sign, text, Enum.NormalId.Back)
+	end
+
+	builders.PlatformHop = function(d: number, c: Ctx): number
+		local n = rng:NextInteger(OC.HopCountMin, OC.HopCountMax)
+		local cur = d
+		local x, y, w = 0, 0, HALF * 2
+		for _ = 1, n do
+			local gap = rng:NextNumber(0.55, 1) * c.gapMax
+			local len = math.clamp(c.jump * rng:NextNumber(0.35, 0.6), 6, 90)
+			if cur + gap + len + c.gapMax - d > c.room then
+				break
+			end
+			local nw = rng:NextNumber(7, 14)
+			-- Shift sideways but keep overlapping the last one, so only the forward gap matters.
+			local shift = math.min((w + nw) / 2 - 1, 16)
+			x = math.clamp(x + rng:NextNumber(-shift, shift), -HALF + nw / 2, HALF - nw / 2)
+			y = math.clamp(y + rng:NextNumber(-2, 2.5), 0, 5)
+			floor(cur + gap, cur + gap + len, x, nw, y, c.color)
+			coin(cur + gap + len / 2, x, y + CC.Height, false)
+			if rng:NextNumber() < 0.5 then
+				coin(cur + gap / 2, x, y + 5, false) -- grab it mid-jump
+			end
+			cur += gap + len
+			w = nw
+		end
+		return cur + rng:NextNumber(0.5, 0.9) * c.gapMax - d
+	end
+
+	builders.Tightrope = function(d: number, c: Ctx): number
+		local bw = math.clamp(c.speed / 25, 2, 6)
+		local segLen = math.clamp(c.jump * 0.7, 14, 90)
+		local n = math.max(1, math.min(OC.BeamSegments, math.floor((c.room - 10) / segLen)))
+		local side = if rng:NextNumber() < 0.5 then -1 else 1
+		local last = Vector3.new(o.X + rng:NextNumber(-6, 6), -0.5, z(d))
+		for i = 1, n do
+			local x = side * rng:NextNumber(6, math.min(HALF - bw, segLen * 0.6))
+			side = -side
+			local nextP = Vector3.new(o.X + x, -0.5, z(d + i * segLen))
+			local len = (nextP - last).Magnitude + bw
+			part({
+				Name = "Beam",
+				Size = Vector3.new(bw, 1, len),
+				CFrame = CFrame.lookAt((last + nextP) / 2, nextP),
+				Color = c.color,
+				CanCollide = true,
+				CanQuery = true,
+			}, folder)
+			-- Corner pad so the turns are fair.
+			floor(d + i * segLen - bw * 0.8, d + i * segLen + bw * 0.8, x, bw * 1.6, 0, c.color)
+			local mid = (last + nextP) / 2
+			coin(o.Z - mid.Z, mid.X - o.X, CC.Height, false)
+			last = nextP
+		end
+		stageSign(d, "DON'T LOOK DOWN")
+		return n * segLen
+	end
+
+	builders.MovingPlatforms = function(d: number, c: Ctx): number
+		local cur = d
+		for _ = 1, OC.MovingCount do
+			local gap = rng:NextNumber(0.45, 0.8) * c.gapMax
+			local len = math.clamp(c.jump * 0.45, 8, 70)
+			if cur + gap + len + c.gapMax - d > c.room then
+				break
+			end
+			local width = 12
+			local vertical = rng:NextNumber() < 0.3
+			local x = if vertical then rng:NextNumber(-HALF + width / 2, HALF - width / 2) else 0
+			local y = if vertical then 2.5 else 0
+			local p = floor(cur + gap, cur + gap + len, x, width, y, c.color, Enum.Material.Neon)
+			p.Name = "MovingPlatform"
+			if vertical then
+				animate(p, "Bob", world, { Amp = 2.5, Period = rng:NextNumber(2.4, 3.6), Phase = rng:NextNumber(0, math.pi * 2), Carry = true })
+				label(p, "↕", Enum.NormalId.Top, Color3.fromRGB(30, 30, 30))
+			else
+				animate(p, "Slide", world, {
+					Amp = HALF - width / 2 - 1,
+					Period = rng:NextNumber(2.8, 4.5),
+					Phase = rng:NextNumber(0, math.pi * 2),
+					Carry = true,
+				})
+				label(p, "↔", Enum.NormalId.Top, Color3.fromRGB(30, 30, 30))
+			end
+			cur += gap + len
+		end
+		return cur + rng:NextNumber(0.45, 0.8) * c.gapMax - d
+	end
+
+	builders.FallingTiles = function(d: number, c: Ctx): number
+		local rowLen = math.clamp(c.jump * 0.3, 6, 50)
+		local rows = math.max(2, math.min(OC.FallingRows, math.floor(c.room / (rowLen + 1.5))))
+		local cols = 3
+		local colW = HALF * 2 / cols
+		local cur = d + 1.5
+		for _ = 1, rows do
+			for col = 1, cols do
+				local x = -HALF + colW * (col - 0.5)
+				local tile = floor(cur, cur + rowLen, x, colW - 1.5, 0, c.color, Enum.Material.Glass)
+				tile.Name = "FallingTile"
+				tile.Transparency = 0.15
+				tile.CanTouch = true
+				tile:SetAttribute("Delay", OC.FallingDelay)
+				tile:SetAttribute("Respawn", OC.FallingRespawn)
+				CollectionService:AddTag(tile, "FallingTile")
+			end
+			if rng:NextNumber() < 0.5 then
+				coin(cur + rowLen / 2, -HALF + colW * (rng:NextInteger(1, cols) - 0.5), CC.Height, false)
+			end
+			cur += rowLen + 1.5
+		end
+		stageSign(d, "KEEP MOVING")
+		return cur - d
+	end
+
+	builders.KillTiles = function(d: number, c: Ctx): number
+		local cols = OC.KillColumns
+		local colW = HALF * 2 / cols
+		local rowLen = math.clamp(c.speed * 0.12, 6, 40)
+		local rows = math.clamp(math.floor(c.jump * 1.5 / rowLen), 4, 10)
+		rows = math.max(2, math.min(rows, math.floor(c.room / rowLen)))
+		local path = rng:NextInteger(1, cols)
+		for r = 0, rows - 1 do
+			-- A safe path wanders one column at a time; other tiles are usually red.
+			path = math.clamp(path + rng:NextInteger(-1, 1), 1, cols)
+			local mask: { boolean } = {}
+			local anyRed = false
+			for col = 1, cols do
+				mask[col] = col ~= path and rng:NextNumber() < 0.6
+				anyRed = anyRed or mask[col]
+			end
+			if not anyRed then
+				local col = rng:NextInteger(1, cols - 1)
+				mask[if col >= path then col + 1 else col] = true
+			end
+			local rd = d + r * rowLen
+			for col = 1, cols do
+				local red = mask[col]
+				floor(
+					rd,
+					rd + rowLen,
+					-HALF + colW * (col - 0.5),
+					colW,
+					0,
+					if red then Color3.fromRGB(255, 30, 30) else Color3.fromRGB(240, 240, 240),
+					if red then Enum.Material.Neon else Enum.Material.SmoothPlastic
+				)
+			end
+			local ob = obstacle("KillRow", rd + rowLen / 2)
+			ob.mask = mask
+			table.insert(list, ob)
+			if rng:NextNumber() < 0.4 then
+				coin(rd + rowLen / 2, -HALF + colW * (path - 0.5), CC.Height, false)
+			end
+		end
+		stageSign(d, "RED = BAD", Color3.fromRGB(255, 30, 30))
+		return rows * rowLen
+	end
+
+	builders.Sweeper = function(d: number, c: Ctx): number
+		local r = HALF - 1
+		local center = d + r - 6 -- the disc overlaps both runways a bit
+		part({
+			Name = "SweeperDisc",
+			Shape = Enum.PartType.Cylinder,
+			Size = Vector3.new(2, r * 2, r * 2),
+			CFrame = CFrame.new(o.X, -1, z(center)) * CFrame.Angles(0, 0, math.pi / 2),
+			Color = c.color,
+			CanCollide = true,
+			CanQuery = true,
+		}, folder)
+		spinnerAt(center)
+		return r * 2 - 12
+	end
+
+	builders.Conveyor = function(d: number, c: Ctx): number
+		local cw = 10
+		local x = rng:NextNumber(-HALF + cw / 2 + 4, HALF - cw / 2 - 4)
+		local segLen = math.clamp(c.jump * 0.5, 16, 100)
+		local n = math.max(1, math.min(OC.ConveyorSegments, math.floor(c.room / segLen)))
+		local push = math.clamp(c.speed * OC.ConveyorSpeedFraction, 8, 70)
+		local dir = if rng:NextNumber() < 0.5 then -1 else 1
+		for i = 0, n - 1 do
+			local belt = floor(d + i * segLen, d + (i + 1) * segLen, x, cw, 0, Color3.fromRGB(70, 70, 80), Enum.Material.DiamondPlate)
+			belt.Name = "Conveyor"
+			local v = dir * push
+			belt.AssemblyLinearVelocity = Vector3.new(v, 0, 0)
+			animate(belt, "Conveyor", world, { VelX = v })
+			label(belt, if dir > 0 then "→  →  →" else "←  ←  ←", Enum.NormalId.Top, Color3.fromRGB(255, 220, 50))
+			coin(d + (i + 0.5) * segLen, x - dir * 2, CC.Height, false)
+			dir = -dir
+		end
+		stageSign(d, "HOLD ON")
+		return n * segLen
+	end
+
+	builders.TrussWall = function(d: number, _c: Ctx): number
+		local h = OC.ClimbHeight
+		local wall = part({
+			Name = "ClimbWall",
+			Size = Vector3.new(HALF * 2, h, 6),
+			CFrame = CFrame.new(o.X, h / 2, z(d + 5)),
+			Color = colors.Wall,
+			CanCollide = true,
+			CanQuery = true,
+		}, folder)
+		label(wall, "CLIMB!", Enum.NormalId.Back)
+		for _, tx in { -18, 0, 18 } do
+			local truss = Instance.new("TrussPart")
+			truss.Anchored = true
+			truss.Size = Vector3.new(2, h, 2)
+			truss.CFrame = CFrame.new(o.X + tx, h / 2, z(d + 1))
+			truss.Color = Color3.fromRGB(60, 60, 70)
+			truss.Parent = folder
+		end
+		-- Coins on top of the wall.
+		for k = 0, 2 do
+			coin(d + 3.5 + k * 1.5, rng:NextNumber(-HALF + 4, HALF - 4), h + CC.Height, false)
+		end
+		maybeMega(d + 5, 0, h + 4)
+		return 10
+	end
+
+	local DOOR_TEXT = { "THIS ONE", "NOT THIS ONE", "TRUST ME", "?", "100% REAL", "huss?", "SAFE", "probably fine" }
+
+	builders.Doors = function(d: number, c: Ctx): number
+		local n = OC.DoorCount
+		local laneW = (HALF * 2 - 2 * (n - 1)) / n
+		local wh = 14
+		local laneLen = math.clamp(c.jump * 0.5, 20, 60)
+		local fakes = if theme == "Valley" then 1 else n - 1
+		-- Shuffle to pick which lanes are fake.
+		local order = {}
+		for i = 1, n do
+			order[i] = i
+		end
+		for i = n, 2, -1 do
+			local j = rng:NextInteger(1, i)
+			order[i], order[j] = order[j], order[i]
+		end
+		local fake: { [number]: boolean } = {}
+		for i = 1, fakes do
+			fake[order[i]] = true
+		end
+
+		floor(d, d + 2, 0, HALF * 2, 0, runwayColor)
+		local front = d + 1
+		local edge = -HALF
+		local function wallChunk(from: number, to: number)
+			if to - from > 0.2 then
+				part({
+					Size = Vector3.new(to - from, wh, 2),
+					CFrame = CFrame.new(o.X + (from + to) / 2, wh / 2, z(front)),
+					Color = colors.Wall,
+					CanCollide = true,
+					CanQuery = true,
+				}, folder)
+			end
+		end
+		for i = 1, n do
+			local cx = -HALF + (laneW + 2) * (i - 1) + laneW / 2
+			local doorW = laneW - 5
+			wallChunk(edge, cx - doorW / 2)
+			edge = cx + doorW / 2
+			local door = part({
+				Name = "Door",
+				Size = Vector3.new(doorW, 9, 0.6),
+				CFrame = CFrame.new(o.X + cx, 4.5, z(front)),
+				Color = Color3.fromRGB(150, 95, 55),
+				Material = Enum.Material.Wood,
+				Transparency = 0.15,
+			}, folder)
+			label(door, DOOR_TEXT[rng:NextInteger(1, #DOOR_TEXT)], Enum.NormalId.Back)
+			part({
+				Size = Vector3.new(doorW, wh - 9, 2),
+				CFrame = CFrame.new(o.X + cx, 9 + (wh - 9) / 2, z(front)),
+				Color = colors.Wall,
+				CanCollide = true,
+			}, folder)
+			-- The floor behind it. Fake ones look identical but you fall right through.
+			local f = floor(d + 2, d + 2 + laneLen, cx, laneW, 0, runwayColor)
+			if fake[i] then
+				f.CanCollide = false
+			end
+			coin(d + 2 + laneLen / 2, cx, CC.Height, false) -- bait in every lane
+			if i < n then
+				part({
+					Size = Vector3.new(2, wh, laneLen),
+					CFrame = CFrame.new(o.X + cx + laneW / 2 + 1, wh / 2, z(d + 2 + laneLen / 2)),
+					Color = colors.Wall,
+					CanCollide = true,
+					CanQuery = true,
+				}, folder)
+			end
+		end
+		wallChunk(edge, HALF)
+		return 2 + laneLen
+	end
+
+	builders.LaunchGap = function(d: number, c: Ctx): number
+		floor(d, d + 10, 0, HALF * 2, 0, runwayColor)
+		local ob = obstacle("JumpPad", d + 6)
+		ob.size = HALF + 1 -- the whole width launches you
+		table.insert(list, ob)
+		local p = part({
+			Name = "LaunchPad",
+			Size = Vector3.new(HALF * 2, 0.4, 8),
+			CFrame = CFrame.new(o.X, 0.2, z(d + 6)),
+			Color = Color3.fromRGB(90, 255, 90),
+			Material = Enum.Material.Neon,
+		}, folder)
+		label(p, "YEET ⬆", Enum.NormalId.Top, Color3.fromRGB(20, 20, 20))
+		-- Low gravity = longer flight; scale the earth airtime by the same ratio as a jump.
+		local flight = OC.LaunchAirtime * c.airtime / (2 * Config.Obby.JumpVelocity / 196.2)
+		local gap = math.clamp(flight * c.safeSpeed * 0.6, 20, 400)
+		-- A column of coins mid-air; you'll fly through one of them.
+		local mid = d + 10 + gap / 2
+		for _, y in { 8, 14, 20 } do
+			coin(mid, 0, y, false)
+		end
+		maybeMega(mid, 0, 27)
+		return 10 + gap
 	end
 
 	-- Some movers swap for a wrecking ball (disco ball at the party, asteroid on the moon).
@@ -611,36 +1015,67 @@ local function buildWorld(world: number, folder: Folder): { Obstacle }
 		return kind
 	end
 
-	local d = Config.Track.SafeZone + 60
-	-- Some coins on the warm-up stretch so you start earning right away.
-	for cd = Config.Track.SafeZone - 100, d - 30, CC.RowEvery do
-		coinRow(cd)
+	-- Jump physics for this world (the Moon has low gravity).
+	local gravity = 196.2 * (if theme == "Moon" then Config.MoonGravityScale else 1)
+	local airtime = 2 * Config.Obby.JumpVelocity / gravity
+
+	local function nextGate(d: number): number
+		for _, g in def.Gates do
+			if g.Distance + OC.GateClearance > d then
+				return g.Distance
+			end
+		end
+		return math.huge
 	end
+
+	-- Warm-up stretch from the start line.
+	coinValue = math.max(CC.MinValue, math.floor(def.Gates[1].ExpectedHuss * CC.ValueFraction))
+	runway(0, Config.Track.SafeZone)
+	local d = Config.Track.SafeZone
+	local stage = 0
 	while d < def.Length - 60 do
 		local section = Tracks.sectionAt(world, d)
 		local expected = def.Gates[section].ExpectedHuss
 		local speed = Config.speedForHuss(expected)
-		local gap = math.max(OC.MinSpacing, speed * OC.SecondsApart)
+		local safeHuss = math.max(def.UnlockHuss * Config.Obby.SafeUnlockFraction, expected * Config.Obby.SafeSectionFraction)
+		local safeSpeed = Config.speedForHuss(safeHuss)
+		local jump = airtime * speed
 		coinValue = math.max(CC.MinValue, math.floor(expected * CC.ValueFraction))
 
-		if nearGate(d, 4) then
-			d += OC.GateClearance
+		-- Not enough room for a stage before the next gate: run straight through it.
+		local gateD = nextGate(d)
+		local room = gateD - OC.GateClearance - d
+		if room < math.clamp(jump * Config.Obby.StageRoomJumps, Config.Obby.StageRoomMin, Config.Obby.StageRoomMax) then
+			local stop = math.min(gateD + OC.GateClearance, def.Length + 250)
+			runway(d, stop)
+			d = stop
 			continue
 		end
 
+		stage += 1
+		local ctx: Ctx = {
+			speed = speed,
+			jump = jump,
+			gapMax = math.clamp(Config.Obby.GapFraction * airtime * safeSpeed, Config.Obby.MinGap, Config.Obby.MaxGap),
+			safeSpeed = safeSpeed,
+			airtime = airtime,
+			room = room,
+			color = PALETTE[(stage - 1) % #PALETTE + 1],
+		}
 		local kind = chooseKind()
-		local span = builders[kind](d, speed)
-		local nextD = d + span + gap * rng:NextNumber(0.85, 1.25)
-		-- Fill the run-up to the next obstacle with coin rows.
-		local rowLen = (CC.PerRow - 1) * CC.Spacing
-		local rd = d + span + 14
-		while rd + rowLen < nextD - 14 do
-			if rng:NextNumber() < CC.RowChance then
-				coinRow(rd)
-			end
-			rd += math.max(CC.RowEvery, rowLen + 10)
+		local span = builders[kind](d, ctx)
+		if GROUND[kind] then
+			floor(d - 1, d + span + 1, 0, HALF * 2, 0, runwayColor)
 		end
-		d = nextD
+		d += span
+		checkpoint(d, stage)
+		local len = math.clamp(speed * Config.Obby.RunwaySeconds, Config.Obby.RunwayMin, Config.Obby.RunwayMax)
+		runway(d, d + len)
+		d += len
+	end
+	-- Finish stretch out to the portal.
+	if d < def.Length + 250 then
+		runway(d, def.Length + 250)
 	end
 
 	table.sort(list, function(a, b)
@@ -669,6 +1104,7 @@ type State = {
 	world: number,
 	lastPos: Vector3?,
 	lastFoot: number,
+	pivots: number, -- run.pivots when tracking started
 	maxD: number, -- hazards only trigger past the furthest point reached this life
 }
 
@@ -708,7 +1144,7 @@ local function trip(player: Player, run: PlayerData.Run, kind: string, humanoid:
 		fling = Vector3.new(side * 80, 40, -fwd * 0.5)
 	elseif kind == "Wrecking" then
 		fling = Vector3.new(side * 130, 60, -fwd * 0.3)
-	elseif kind == "Laser" then
+	elseif kind == "Laser" or kind == "KillRow" then
 		fling = Vector3.new(0, 65, 15) -- ZAP straight up
 	elseif kind == "Limbo" then
 		fling = Vector3.new(0, 25, 55) -- clotheslined
@@ -721,10 +1157,15 @@ local function trip(player: Player, run: PlayerData.Run, kind: string, humanoid:
 	ObstacleEvent:FireClient(player, "trip", kind, loss)
 
 	local character = player.Character
+	local deadly = Config.Obby.Deadly[kind] == true
 	task.delay(OC.TripTime, function()
 		if player.Character == character and run.tripped and not run.caught then
 			run.tripped = false
 			Ragdoll.disable(player)
+			if deadly then
+				-- Obby rules: back to your checkpoint.
+				World.pivot(player, World.respawnCFrame(player))
+			end
 		end
 	end)
 end
@@ -762,8 +1203,20 @@ local function handle(player: Player, run: PlayerData.Run, humanoid: Humanoid, o
 		collectCoin(player, run, ob, x, fy)
 		return
 	end
+	if kind == "Checkpoint" then
+		if ob.d > run.checkpoint then
+			run.checkpoint = ob.d
+			run.stage = ob.value
+			run.respawn = Tracks.cframeAt(run.world, ob.d + 4)
+			player:SetAttribute("Stage", ob.value)
+			ObstacleEvent:FireClient(player, "checkpoint", ob.value)
+			clear(player, run)
+		end
+		return
+	end
 	if kind == "JumpPad" or kind == "Boost" then
-		if math.abs(x - ob.x) <= 6 + L and fy < 3 then
+		local halfWidth = if ob.size > 0 then ob.size else 6
+		if math.abs(x - ob.x) <= halfWidth + L and fy < 3 then
 			if kind == "JumpPad" then
 				ObstacleEvent:FireClient(player, "launch", OC.JumpPadLaunch)
 			else
@@ -818,6 +1271,13 @@ local function handle(player: Player, run: PlayerData.Run, humanoid: Humanoid, o
 		local c = ob.y + Hazards.bob(ob.size, ob.period, ob.phase, hazardTime(player))
 		local half = OC.LimboThickness / 2
 		hit = c - half < fy + OC.BodyHeight - L and c + half > fy + L
+	elseif kind == "KillRow" then
+		-- Feet on a red tile. Jumping over them is fine.
+		local mask = ob.mask
+		if mask and fy < 1.2 then
+			local col = math.clamp(math.floor((x + HALF) / (HALF * 2 / #mask)) + 1, 1, #mask)
+			hit = mask[col] == true
+		end
 	elseif kind == "Peel" then
 		-- Peels don't count toward your combo; they just ruin your day.
 		if fy < 1 and math.abs(x - ob.x) < OC.PeelRadius + 0.5 - L then
@@ -853,8 +1313,10 @@ RunService.Heartbeat:Connect(function(dt)
 		local fy = footY(humanoid, root)
 
 		local s = states[player]
-		if not s or s.character ~= character or s.world ~= w or not s.lastPos then
-			states[player] = { character = character, world = w, lastPos = pos, lastFoot = fy, maxD = d }
+		if not s or s.character ~= character or s.world ~= w or not s.lastPos or s.pivots ~= run.pivots then
+			-- New character, new world or just teleported (respawn at a checkpoint):
+			-- start tracking fresh so hazards behind you count again.
+			states[player] = { character = character, world = w, lastPos = pos, lastFoot = fy, maxD = d, pivots = run.pivots }
 			continue
 		end
 

@@ -37,6 +37,7 @@ function World.pivot(player: Player, cf: CFrame)
 	local run = PlayerData.run(player)
 	if run then
 		run.lastDistance = nil
+		run.pivots += 1
 	end
 end
 
@@ -51,6 +52,9 @@ function World.teleportTo(player: Player, world: number)
 	run.claimed = {}
 	run.coins = {}
 	run.respawn = nil
+	run.checkpoint = 0
+	run.stage = 0
+	player:SetAttribute("Stage", 0)
 	ObstacleEvent:FireClient(player, "reset")
 	PlayerData.setWorld(player, world)
 	World.pivot(player, Tracks.startCFrame(world))

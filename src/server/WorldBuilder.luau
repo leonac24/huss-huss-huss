@@ -63,6 +63,8 @@ type Theme = {
 	RoadMaterial: Enum.Material,
 	GateColor: Color3,
 	MarkerColor: Color3,
+	Pit: Color3,
+	PitMaterial: Enum.Material,
 }
 
 local THEMES: { [string]: Theme } = {
@@ -72,6 +74,8 @@ local THEMES: { [string]: Theme } = {
 		RoadMaterial = Enum.Material.Ground,
 		GateColor = Color3.fromRGB(255, 196, 40),
 		MarkerColor = Color3.fromRGB(240, 240, 220),
+		Pit = Color3.fromRGB(255, 90, 20), -- lava
+		PitMaterial = Enum.Material.CrackedLava,
 	},
 	Party = {
 		Ground = Color3.fromRGB(70, 120, 66),
@@ -79,6 +83,8 @@ local THEMES: { [string]: Theme } = {
 		RoadMaterial = Enum.Material.Asphalt,
 		GateColor = Color3.fromRGB(255, 60, 200),
 		MarkerColor = Color3.fromRGB(255, 255, 255),
+		Pit = Color3.fromRGB(255, 40, 150), -- a pool of glowing punch
+		PitMaterial = Enum.Material.Neon,
 	},
 	Moon = {
 		Ground = Color3.fromRGB(140, 140, 148),
@@ -86,6 +92,8 @@ local THEMES: { [string]: Theme } = {
 		RoadMaterial = Enum.Material.Slate,
 		GateColor = Color3.fromRGB(90, 220, 255),
 		MarkerColor = Color3.fromRGB(200, 255, 255),
+		Pit = Color3.fromRGB(8, 6, 20), -- the void of space
+		PitMaterial = Enum.Material.SmoothPlastic,
 	},
 }
 
@@ -95,25 +103,38 @@ local function buildBase(world: number, def: Config.WorldDef, theme: Theme, fold
 	local endZ = o.Z - def.Length - 250
 	local total = startZ - endZ
 
+	-- Cliffs on both sides, the pit in the lane. ObstacleService builds the
+	-- platforms over it; only the spawn area is solid ground here.
+	local sideWidth = (T.GroundWidth - T.PlayWidth) / 2
+	local pitTop = Config.Obby.PitTop
 	local z = startZ
 	while z > endZ do
 		local len = math.min(SEGMENT, z - endZ)
 		local zc = z - len / 2
+		for _, side in { -1, 1 } do
+			part({
+				Name = "Ground",
+				Size = Vector3.new(sideWidth, 40, len),
+				CFrame = CFrame.new(o.X + side * (T.PlayWidth / 2 + sideWidth / 2), -20, zc),
+				Color = theme.Ground,
+			}, folder)
+		end
 		part({
-			Name = "Ground",
-			Size = Vector3.new(T.GroundWidth, 10, len),
-			CFrame = CFrame.new(o.X, -5, zc),
-			Color = theme.Ground,
-		}, folder)
-		part({
-			Name = "Road",
-			Size = Vector3.new(T.RoadWidth, 1, len),
-			CFrame = CFrame.new(o.X, -0.4, zc),
-			Color = theme.Road,
-			Material = theme.RoadMaterial,
+			Name = "Pit",
+			Size = Vector3.new(T.PlayWidth + 2, 4, len),
+			CFrame = CFrame.new(o.X, pitTop - 2, zc),
+			Color = theme.Pit,
+			Material = theme.PitMaterial,
 		}, folder)
 		z -= len
 	end
+	part({
+		Name = "SpawnPad",
+		Size = Vector3.new(T.PlayWidth, 2, T.SpawnAreaLength),
+		CFrame = CFrame.new(o.X, -1, o.Z + T.SpawnAreaLength / 2),
+		Color = theme.Road,
+		Material = theme.RoadMaterial,
+	}, folder)
 
 	-- Invisible walls on all four sides.
 	local midZ = (startZ + endZ) / 2
@@ -128,15 +149,6 @@ local function buildBase(world: number, def: Config.WorldDef, theme: Theme, fold
 	part({ Name = "Wall", Size = Vector3.new(T.PlayWidth + 4, 120, 2), CFrame = CFrame.new(o.X, 55, startZ + 1), Transparency = 1 }, folder)
 	part({ Name = "Wall", Size = Vector3.new(T.PlayWidth + 4, 120, 2), CFrame = CFrame.new(o.X, 55, endZ - 1), Transparency = 1 }, folder)
 
-	-- Lane edge curbs (the invisible walls sit right here).
-	for _, side in { -1, 1 } do
-		part({
-			Name = "Curb",
-			Size = Vector3.new(1.5, 1.2, total),
-			CFrame = CFrame.new(o.X + side * (T.PlayWidth / 2 + 0.75), 0.6, midZ),
-			Color = Color3.fromRGB(240, 240, 240),
-		}, folder)
-	end
 
 	-- Start line + title arch.
 	part({
@@ -152,7 +164,7 @@ local function buildBase(world: number, def: Config.WorldDef, theme: Theme, fold
 		CFrame = CFrame.new(o.X, 26, o.Z - 30),
 		Color = theme.GateColor,
 	}, folder)
-	label(title, string.upper(def.Name) .. "  ·  RUN!", Color3.new(1, 1, 1))
+	label(title, string.upper(def.Name) .. "  ·  OBBY", Color3.new(1, 1, 1))
 	for _, side in { -1, 1 } do
 		part({
 			Size = Vector3.new(3, 26, 3),
@@ -298,7 +310,7 @@ local function buildParty(world: number, def: Config.WorldDef, folder: Folder, r
 	for _, side in sides() do
 		part({
 			Size = Vector3.new(8, 1, def.Length + 300),
-			CFrame = CFrame.new(o.X + side * (T.RoadWidth / 2 + 4), -0.3, o.Z - def.Length / 2 + 20),
+			CFrame = CFrame.new(o.X + side * (T.PlayWidth / 2 + 4), -0.3, o.Z - def.Length / 2 + 20),
 			Color = Color3.fromRGB(190, 190, 195),
 		}, folder)
 	end

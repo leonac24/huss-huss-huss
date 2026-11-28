@@ -8,8 +8,12 @@ Every Huss coin you grab gives you Huss (speed). The faster you go, the faster a
 Title for publishing: `[NEW] +1 Huss Every Step 🏃💨`
 
 ## Core loop
-1. Player spawns at the start of a long, straight dirt road (Huss Valley).
-2. Spinning gold **Huss coins** line the road. Each coin gives Huss (value scales with the section; mega coins sit in risky spots and are worth 10x). Coins respawn every lap. Dodge or clear obstacles (hurdles, hurdle runs, walls, sliding walls, movers, wrecking balls, spinners, blinking lasers, limbo bars, banana peels) to keep a combo that boosts coin value.
+1. Player spawns at the start of an obby course (Huss Valley). The lane is a pit (lava / punch / the void of space); the course is numbered **stages** over it with a **checkpoint** after each. Fall in = back to your checkpoint, minus 1% Huss.
+2. Spinning gold **Huss coins** line the course. Each coin gives Huss (value scales with the section; mega coins sit in risky spots and are worth 10x). Coins respawn every lap.
+   - Obby stages: platform hops, tightropes, moving/bobbing platforms, falling glass tiles, kill tiles (don't step on red), sweeper discs, sideways conveyors, truss walls, pick-a-door (some floors are fake), launch-pad gaps.
+   - Runway hazards between stages: hurdles, hurdle runs, walls, sliding walls, movers, wrecking balls, lasers, limbo bars, banana peels.
+   - Lasers, sweepers and kill tiles send you back to your checkpoint; the rest just knock you down. Clean stages build a combo that boosts coin value and gate Wins.
+   - Gaps are sized to stay jumpable at the section's "safe" speed; platforms get longer the faster you're expected to go.
 3. Huss converts into actual WalkSpeed (with a soft cap, see below).
 4. Distance markers along the road. Reaching **gates** at the end of each section awards **Wins**.
 5. Wins buy upgrades (Huss multipliers, trails).
@@ -33,7 +37,7 @@ Each world is a longer track with Win gates spaced along it. Thresholds and rewa
 
 ## Chasers
 - Low-poly creatures spawn behind the player and chase at a speed slightly below the player's expected speed for that section.
-- If caught: player **ragdolls** (trend!), loses a % of current-run Huss (not saved stats), respawns at section start.
+- If caught: player **ragdolls** (trend!), loses a % of current-run Huss (not saved stats), respawns at their last checkpoint.
 - Keep chaser AI simple: move toward player along the road axis.
 
 ## Stats (leaderstats)

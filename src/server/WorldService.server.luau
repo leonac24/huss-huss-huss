@@ -116,14 +116,34 @@ local function claimGate(player: Player, world: number, index: number)
 	PlayerData.addWins(player, wins)
 	local suffix = if run.combo > 0 then string.format("  (combo x%.2g)", comboBonus) else ""
 	World.notify(player, "+" .. Format.number(wins) .. " WINS" .. suffix, "wins")
-	-- Getting caught now respawns you here.
+	-- Falling / getting caught now respawns you here.
 	run.respawn = Tracks.cframeAt(world, gate.Distance + 5)
+	run.checkpoint = math.max(run.checkpoint, gate.Distance)
 	if index == #Config.Worlds[world].Gates then
 		lapComplete(player)
 	end
 end
 
 local lastTick: { [Player]: number } = {}
+local ObstacleEvent = Remotes.event("ObstacleEvent")
+
+-- Fell into the pit: small Huss loss, combo gone, back to the last checkpoint.
+local function fell(player: Player, run: PlayerData.Run)
+	run.lastDistance = nil
+	run.combo = 0
+	local p = PlayerData.get(player)
+	local loss = 0
+	if p and not run.tripped then
+		loss = math.floor(p.Huss * Config.Obby.FallHussLoss)
+		if loss > 0 then
+			PlayerData.setHuss(player, p.Huss - loss)
+		end
+	end
+	if not run.tripped then
+		ObstacleEvent:FireClient(player, "fell", loss)
+	end
+	task.spawn(World.pivot, player, World.respawnCFrame(player))
+end
 
 RunService.Heartbeat:Connect(function()
 	local now = os.clock()
@@ -139,9 +159,8 @@ RunService.Heartbeat:Connect(function()
 		lastTick[player] = now
 
 		local pos = root.Position
-		if pos.Y < -40 then
-			run.lastDistance = nil
-			task.spawn(World.pivot, player, World.respawnCFrame(player))
+		if pos.Y < Config.Obby.FallY then
+			fell(player, run)
 			continue
 		end
 		if Tracks.worldAt(pos) ~= run.world then

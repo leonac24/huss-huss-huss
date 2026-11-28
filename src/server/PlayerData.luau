@@ -38,6 +38,9 @@ export type Run = {
 	combo: number, -- clean obstacles in a row
 	boostUntil: number, -- os.clock() when a boost pad wears off
 	coins: { [number]: boolean }, -- coin ids collected this lap
+	checkpoint: number, -- distance of the furthest checkpoint this lap
+	stage: number, -- obby stage number of that checkpoint
+	pivots: number, -- bumps every teleport so trackers can reset
 }
 
 local PlayerData = {}
@@ -293,6 +296,9 @@ function PlayerData.register(player: Player, profile: Profile)
 		combo = 0,
 		boostUntil = 0,
 		coins = {},
+		checkpoint = 0,
+		stage = 0,
+		pivots = 0,
 	}
 	player:SetAttribute("World", 1)
 	makeLeaderstats(player, profile)
