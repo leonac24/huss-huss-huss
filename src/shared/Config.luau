@@ -205,6 +205,33 @@ Config.Worlds = {
 Config.MoonGravityScale = 0.3
 
 --------------------------------------------------------------------------------
+-- Ragdoll: how hard trips/catches throw you and how floppy the body is.
+--------------------------------------------------------------------------------
+Config.Ragdoll = {
+	FlingScale = 0.45, -- multiplier on every fling velocity
+	MaxHorizontal = 40, -- studs/s cap on sideways/forward fling after scaling
+	MaxUp = 30, -- studs/s cap on upward fling after scaling
+	Spin = 2.5, -- max random tumble (rad/s) per axis
+	JointFriction = 12, -- resists limbs swinging freely
+	SettleDelay = 0.4, -- seconds before we start bleeding off slide/tumble
+	SettleDamping = 0.9, -- per-frame (60fps) velocity keep once settling
+	-- { UpperAngle, TwistLimit } in degrees, by joint name; Default for the rest
+	Joints = {
+		Neck = { 25, 15 },
+		Waist = { 15, 10 },
+		LeftShoulder = { 55, 30 },
+		RightShoulder = { 55, 30 },
+		["Left Shoulder"] = { 55, 30 },
+		["Right Shoulder"] = { 55, 30 },
+		LeftHip = { 40, 15 },
+		RightHip = { 40, 15 },
+		["Left Hip"] = { 40, 15 },
+		["Right Hip"] = { 40, 15 },
+		Default = { 30, 15 }, -- elbows, knees, wrists, ankles
+	},
+}
+
+--------------------------------------------------------------------------------
 -- Coins: the only way to earn Huss while running. The server checks every pickup.
 -- Coin value = max(MinValue, ExpectedHuss of the section * ValueFraction), then
 -- x your Huss multiplier x combo bonus.
