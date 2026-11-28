@@ -46,9 +46,9 @@ Config.Sound = {
 	-- Upload assets/huss.wav and assets/huss_triple.wav (Studio: View > Asset Manager >
 	-- Bulk Import, or Creator Dashboard > Audio) and paste the ids like "rbxassetid://123".
 	-- Until then a sound that ships with Roblox is used so it works out of the box.
-	HussId = "rbxasset://sounds/swoosh.wav",
+	HussId = "rbxassetid://120105311693323",
 	-- Played on milestone popups. Falls back to HussId when empty.
-	HussTripleId = "",
+	HussTripleId = "rbxassetid://104031308573146",
 	-- Seconds between huss sounds at walking speed / at max speed.
 	SlowInterval = 0.85,
 	FastInterval = 0.09,
