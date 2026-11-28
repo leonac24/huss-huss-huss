@@ -51,6 +51,12 @@ Config.Sound = {
 	PitchJitter = 0.06, -- random +/- per huss so it doesn't sound like a loop
 	-- Optional party music for The Party Street (0 = none). Paste an audio asset id number.
 	PartyMusicId = 0,
+	-- Looping background music everywhere (assets/bgm_loop.wav, the music from the huss video).
+	-- Empty string = no music.
+	BgmId = "rbxassetid://106251651315624",
+	BgmVolume = 0.35,
+	-- BGM fades to this volume in The Party Street when PartyMusicId is set, so the speakers win.
+	BgmPartyVolume = 0.08,
 }
 
 Config.Camera = {
